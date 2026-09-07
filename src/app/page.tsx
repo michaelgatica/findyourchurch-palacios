@@ -15,6 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = createPageMetadata({
   title: buildLaunchHomeTitle(),
   description: siteConfig.launchDescription,
+  socialTitle: siteConfig.socialShareTitle,
+  socialDescription: siteConfig.socialShareDescription,
   pathname: "/",
 });
 

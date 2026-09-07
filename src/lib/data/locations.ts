@@ -125,6 +125,13 @@ export const launchMarkets: LaunchMarket[] = [
     brandAssets: {
       landscapeLogoSrc: "/assets/logos/find-your-church-palacios-landscape.png",
       squareLogoSrc: "/assets/logos/find-your-church-palacios-512.png",
+      socialShareImage: {
+        src: "/assets/social/find-your-church-palacios-social-share-2026-09.png",
+        width: 1731,
+        height: 909,
+        alt: "Find Your Church Palacios — churches, service times, ministries, and community events",
+        type: "image/png",
+      },
     },
   },
 ];

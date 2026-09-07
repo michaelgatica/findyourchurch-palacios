@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 
 import {
   buildAbsoluteUrl,
+  buildMetadataImageUrl,
   createPageMetadata,
   getSiteUrl,
+  siteConfig,
 } from "../src/lib/config/site";
 import {
   buildEventCalendarFile,
@@ -128,6 +130,49 @@ assert.deepEqual(metadata.robots, { index: false, follow: false });
 assert.equal(metadata.alternates?.canonical, `/events/${event.slug}`);
 assert.equal((metadata.openGraph as { url?: string }).url, `${getSiteUrl()}/events/${event.slug}`);
 
+const defaultMetadata = createPageMetadata({
+  title: "Find Your Church Palacios",
+  description: "Fictitious default social metadata test.",
+  socialTitle: siteConfig.socialShareTitle,
+  socialDescription: siteConfig.socialShareDescription,
+});
+const defaultOpenGraph = defaultMetadata.openGraph as {
+  title?: string;
+  description?: string;
+  locale?: string;
+  images?: Array<{
+    url?: string;
+    secureUrl?: string;
+    width?: number;
+    height?: number;
+    alt?: string;
+    type?: string;
+  }>;
+};
+const defaultTwitter = defaultMetadata.twitter as {
+  card?: string;
+  title?: string;
+  description?: string;
+  images?: Array<{ url?: string; width?: number; height?: number; alt?: string; type?: string }>;
+};
+const defaultSocialImage = siteConfig.brandAssets.socialShareImage;
+const expectedSocialImageUrl = buildMetadataImageUrl(defaultSocialImage.src);
+assert.equal(defaultOpenGraph.locale, "en_US");
+assert.equal(defaultOpenGraph.title, siteConfig.socialShareTitle);
+assert.equal(defaultOpenGraph.description, siteConfig.socialShareDescription);
+assert.deepEqual(defaultOpenGraph.images?.[0], {
+  url: expectedSocialImageUrl,
+  secureUrl: expectedSocialImageUrl,
+  width: 1731,
+  height: 909,
+  alt: defaultSocialImage.alt,
+  type: "image/png",
+});
+assert.equal(defaultTwitter.card, "summary_large_image");
+assert.equal(defaultTwitter.title, siteConfig.socialShareTitle);
+assert.equal(defaultTwitter.description, siteConfig.socialShareDescription);
+assert.deepEqual(defaultTwitter.images?.[0], defaultOpenGraph.images?.[0]);
+
 const filtered = filterEvents(
   [event],
   { ...emptyEventFilters, startsOnOrAfter: "2030-04-13", startsOnOrBefore: "2030-04-13" },
@@ -156,6 +201,7 @@ console.log(
         "Google Calendar timing, location, public URL, and cancellation state",
         "ICS timing, timezone, venue, URL, escaping, and cancellation state",
         "staging noindex metadata",
+        "versioned Open Graph and Twitter large-card image metadata",
         "inclusive date filtering",
         "documented operating limits",
       ],

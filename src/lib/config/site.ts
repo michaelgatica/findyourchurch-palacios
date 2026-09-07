@@ -51,7 +51,7 @@ const activeMarketCities = getCitiesForLaunchMarket(activeLaunchMarket);
 const nearbyCommunityNames = activeMarketCities
   .filter((city) => city.id !== activeLaunchCity.id)
   .map((city) => city.name);
-const defaultOpenGraphImagePath = activeLaunchMarket.brandAssets.squareLogoSrc;
+const defaultOpenGraphImage = activeLaunchMarket.brandAssets.socialShareImage;
 
 if (!activeLaunchState) {
   throw new Error(`Launch market "${activeLaunchMarket.id}" is missing its state record.`);
@@ -82,6 +82,8 @@ export const siteConfig = {
   communityLabel: activeLaunchMarket.communityLabel,
   coveredCommunityNames: nearbyCommunityNames,
   launchDescription: activeLaunchMarket.launchDescription,
+  socialShareTitle: `${activeLaunchMarket.launchName} | Find a Church Where You Can Belong`,
+  socialShareDescription: `Explore churches, service times, ministries, and community events in ${activeLaunchCity.name}, ${activeLaunchState.name}, and nearby communities.`,
   directoryDescription: activeLaunchMarket.directoryDescription,
   currentListingScope: activeLaunchMarket.currentListingScope,
   launchVision: activeLaunchMarket.launchVision,
@@ -142,7 +144,7 @@ export function buildAbsoluteUrl(pathname = "/") {
   return `${getSiteUrl()}${safePath}`;
 }
 
-export function buildMetadataImageUrl(imagePath = defaultOpenGraphImagePath) {
+export function buildMetadataImageUrl(imagePath = defaultOpenGraphImage.src) {
   if (/^https?:\/\//i.test(imagePath)) {
     return imagePath;
   }
@@ -211,6 +213,8 @@ export function buildLaunchPageTitle(pageTitle: string) {
 export function createPageMetadata({
   title,
   description,
+  socialTitle,
+  socialDescription,
   pathname = "/",
   imagePath,
   imageWidth,
@@ -220,6 +224,8 @@ export function createPageMetadata({
 }: {
   title: string;
   description: string;
+  socialTitle?: string;
+  socialDescription?: string;
   pathname?: string;
   imagePath?: string;
   imageWidth?: number;
@@ -227,8 +233,24 @@ export function createPageMetadata({
   imageAlt?: string;
   noIndex?: boolean;
 }): Metadata {
-  const resolvedImageUrl = buildMetadataImageUrl(imagePath);
+  const resolvedSocialTitle = socialTitle ?? title;
+  const resolvedSocialDescription = socialDescription ?? description;
+  const usesDefaultImage = !imagePath;
+  const resolvedImageUrl = buildMetadataImageUrl(imagePath ?? defaultOpenGraphImage.src);
+  const resolvedImageWidth = imageWidth ?? (usesDefaultImage ? defaultOpenGraphImage.width : 512);
+  const resolvedImageHeight = imageHeight ?? (usesDefaultImage ? defaultOpenGraphImage.height : 512);
+  const resolvedImageAlt = imageAlt ??
+    (usesDefaultImage ? defaultOpenGraphImage.alt : `${siteConfig.launchName} branding`);
+  const resolvedImageType = usesDefaultImage ? defaultOpenGraphImage.type : undefined;
   const shouldPreventIndexing = noIndex || !isProductionAppEnvironment();
+  const metadataImage = {
+    url: resolvedImageUrl,
+    secureUrl: resolvedImageUrl,
+    width: resolvedImageWidth,
+    height: resolvedImageHeight,
+    alt: resolvedImageAlt,
+    ...(resolvedImageType ? { type: resolvedImageType } : {}),
+  };
 
   return {
     title,
@@ -243,25 +265,19 @@ export function createPageMetadata({
         }
       : undefined,
     openGraph: {
-      title,
-      description,
+      title: resolvedSocialTitle,
+      description: resolvedSocialDescription,
       url: buildAbsoluteUrl(pathname),
       siteName: siteConfig.launchName,
+      locale: "en_US",
       type: "website",
-      images: [
-        {
-          url: resolvedImageUrl,
-          width: imageWidth ?? 512,
-          height: imageHeight ?? 512,
-          alt: imageAlt ?? `${siteConfig.launchName} branding`,
-        },
-      ],
+      images: [metadataImage],
     },
     twitter: {
       card: "summary_large_image",
-      title,
-      description,
-      images: [resolvedImageUrl],
+      title: resolvedSocialTitle,
+      description: resolvedSocialDescription,
+      images: [metadataImage],
     },
   };
 }

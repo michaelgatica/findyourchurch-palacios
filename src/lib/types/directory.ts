@@ -163,6 +163,13 @@ export interface CityRegion {
 export interface LaunchMarketBrandAssets {
   landscapeLogoSrc: string;
   squareLogoSrc: string;
+  socialShareImage: {
+    src: string;
+    width: number;
+    height: number;
+    alt: string;
+    type: "image/png" | "image/jpeg";
+  };
 }
 
 export interface LaunchMarket {

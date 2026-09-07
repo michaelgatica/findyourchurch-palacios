@@ -8,6 +8,14 @@ const allowedStagingHostnames = new Set([
   `${stagingProjectId}.web.app`,
   `${stagingProjectId}.firebaseapp.com`,
 ]);
+const seededFixtureRoutes = {
+  church: "/tx/palacios/staging-test-church-1",
+  publishedEvent: "/events/staging-published-family-night",
+  draftEvent: "/events/staging-draft-community-meal",
+  unlistedEvent: "/events/staging-unlisted-volunteer-training",
+  cancelledEvent: "/events/staging-cancelled-outreach",
+  missingFlyerEvent: "/events/staging-full-capacity-workshop",
+} as const;
 
 function getArgument(prefix: string) {
   const argument = process.argv.find((value) => value.startsWith(prefix));
@@ -69,33 +77,61 @@ async function run() {
   assertIncludes(homepage.body, `${baseUrl}/`, "Homepage canonical metadata");
 
   const directory = await fetchPage(baseUrl, "/churches");
-  assertIncludes(directory.body, "Staging Test Church 1", "Church directory");
+  assertIncludes(
+    directory.body,
+    `href="${seededFixtureRoutes.church}"`,
+    "Church directory deterministic fixture",
+  );
 
   const events = await fetchPage(baseUrl, "/events");
-  assertIncludes(events.body, "Staging Published Family Night", "Community events listing");
-  assertExcludes(events.body, "Staging Draft Community Meal", "Community events listing");
-  assertExcludes(events.body, "Staging Unlisted Volunteer Training", "Community events listing");
-  assertExcludes(events.body, "Staging Cancelled Outreach", "Community events listing");
+  assertIncludes(
+    events.body,
+    `href="${seededFixtureRoutes.publishedEvent}"`,
+    "Community events deterministic published fixture",
+  );
+  assertExcludes(
+    events.body,
+    `href="${seededFixtureRoutes.draftEvent}"`,
+    "Community events draft fixture",
+  );
+  assertExcludes(
+    events.body,
+    `href="${seededFixtureRoutes.unlistedEvent}"`,
+    "Community events unlisted fixture",
+  );
+  assertExcludes(
+    events.body,
+    `href="${seededFixtureRoutes.cancelledEvent}"`,
+    "Community events cancelled fixture",
+  );
 
-  const published = await fetchPage(baseUrl, "/events/staging-published-family-night");
-  assertIncludes(published.body, "Staging Published Family Night", "Published event detail");
+  const published = await fetchPage(baseUrl, seededFixtureRoutes.publishedEvent);
+  assertIncludes(published.body, "Register for this event", "Published event detail");
   assertIncludes(
     published.body,
-    `${baseUrl}/events/staging-published-family-night`,
+    `${baseUrl}${seededFixtureRoutes.publishedEvent}`,
     "Published event canonical metadata",
   );
 
-  const draft = await fetchPage(baseUrl, "/events/staging-draft-community-meal");
+  const draft = await fetchPage(baseUrl, seededFixtureRoutes.draftEvent);
   assertIncludes(draft.body, "Page Not Found", "Draft event direct route");
 
-  const unlisted = await fetchPage(baseUrl, "/events/staging-unlisted-volunteer-training");
-  assertIncludes(unlisted.body, "Staging Unlisted Volunteer Training", "Unlisted event direct route");
+  const unlisted = await fetchPage(baseUrl, seededFixtureRoutes.unlistedEvent);
+  assertIncludes(
+    unlisted.body,
+    `${baseUrl}${seededFixtureRoutes.unlistedEvent}`,
+    "Unlisted event canonical metadata",
+  );
 
-  const cancelled = await fetchPage(baseUrl, "/events/staging-cancelled-outreach");
+  const cancelled = await fetchPage(baseUrl, seededFixtureRoutes.cancelledEvent);
   assertIncludes(cancelled.body, "This event has been cancelled", "Cancelled event detail");
 
-  const missingFlyer = await fetchPage(baseUrl, "/events/staging-full-capacity-workshop");
-  assertIncludes(missingFlyer.body, "Staging Full Capacity Workshop", "Missing-flyer event detail");
+  const missingFlyer = await fetchPage(baseUrl, seededFixtureRoutes.missingFlyerEvent);
+  assertIncludes(
+    missingFlyer.body,
+    `${baseUrl}${seededFixtureRoutes.missingFlyerEvent}`,
+    "Missing-flyer event canonical metadata",
+  );
 
   const invalidManagementLink = await fetchPage(
     baseUrl,

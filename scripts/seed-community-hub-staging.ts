@@ -474,6 +474,7 @@ async function main() {
   const dryRun = hasArg("--dry-run");
   const confirm = hasArg("--confirm");
   const large = hasArg("--large");
+  const skipAuth = hasArg("--skip-auth");
 
   if (!dryRun && !confirm) {
     throw new Error("Use --dry-run to preview or --confirm to seed staging data.");
@@ -481,7 +482,7 @@ async function main() {
 
   const target = assertSafeNonProductionTarget("Community Hub staging seed");
   const password = process.env.STAGING_TEST_USER_PASSWORD;
-  if (confirm && (!password || password.length < 12)) {
+  if (confirm && !skipAuth && (!password || password.length < 12)) {
     throw new Error("Set STAGING_TEST_USER_PASSWORD to at least 12 characters before --confirm.");
   }
 
@@ -576,6 +577,7 @@ async function main() {
     dryRun,
     confirm,
     large,
+    skipAuth,
     environment: target.environment,
     projectIds: target.projectIds,
     authUsers: users.length,
@@ -593,7 +595,9 @@ async function main() {
     return;
   }
 
-  const authResult = await upsertAuthUsers(users, password!);
+  const authResult = skipAuth
+    ? { created: 0, skipped: users.length, reason: "--skip-auth" }
+    : await upsertAuthUsers(users, password!);
   await commitBatches(records);
   console.log(JSON.stringify({ ok: true, authResult, marker }, null, 2));
 }

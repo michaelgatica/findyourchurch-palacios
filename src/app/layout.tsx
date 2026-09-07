@@ -39,6 +39,9 @@ const displayFont = Libre_Baskerville({
   display: "swap",
 });
 
+const socialShareImage = siteConfig.brandAssets.socialShareImage;
+const socialShareImageUrl = buildMetadataImageUrl(socialShareImage.src);
+
 export const metadata: Metadata = {
   metadataBase: new URL(getSiteUrl()),
   title: buildLaunchHomeTitle(),
@@ -53,25 +56,37 @@ export const metadata: Metadata = {
         follow: false,
       },
   openGraph: {
-    title: buildLaunchHomeTitle(),
-    description: siteConfig.launchDescription,
+    title: siteConfig.socialShareTitle,
+    description: siteConfig.socialShareDescription,
     url: getSiteUrl(),
     siteName: siteConfig.launchName,
+    locale: "en_US",
     type: "website",
     images: [
       {
-        url: buildMetadataImageUrl(),
-        width: 512,
-        height: 512,
-        alt: `${siteConfig.launchName} branding`,
+        url: socialShareImageUrl,
+        secureUrl: socialShareImageUrl,
+        width: socialShareImage.width,
+        height: socialShareImage.height,
+        alt: socialShareImage.alt,
+        type: socialShareImage.type,
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: buildLaunchHomeTitle(),
-    description: siteConfig.launchDescription,
-    images: [buildMetadataImageUrl()],
+    title: siteConfig.socialShareTitle,
+    description: siteConfig.socialShareDescription,
+    images: [
+      {
+        url: socialShareImageUrl,
+        secureUrl: socialShareImageUrl,
+        width: socialShareImage.width,
+        height: socialShareImage.height,
+        alt: socialShareImage.alt,
+        type: socialShareImage.type,
+      },
+    ],
   },
   verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
     ? {
