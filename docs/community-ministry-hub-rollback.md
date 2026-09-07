@@ -60,6 +60,21 @@ Production SMTP now uses the versioned `FYC_PROD_SMTP_PASSWORD` Secret Manager b
 
 The first managed backup still had not appeared at the latest poll. Until its isolated restore passes, the release gate remains closed even though PITR, delete protection, schedules, and Storage soft-delete recovery are active.
 
+## Managed Backup Restore Certification — August 27, 2026
+
+This certification supersedes the open managed-backup follow-up above. Every command explicitly targeted project `findyourchurch-24562`; the ambient GCloud project was `roi-personal-assistant` and was not used as an authority for production state.
+
+- Source database: `projects/findyourchurch-24562/databases/findyourchurchpal` in `nam5`, with delete protection and PITR enabled.
+- Schedules: daily with 14-day retention and Sunday weekly with 84-day retention. Twenty backups were `READY` at final verification.
+- Restored backup: `projects/findyourchurch-24562/locations/nam5/backups/8c28bd31-3936-406e-b92e-7ed2bc0cfdc0`, snapshot `2026-08-27T17:22:43.448983Z`, expiration `2026-09-10T17:22:43.448983Z`.
+- Isolated destination: `recovery-managed-20260827-1722`, UID `e4a49dfd-b00f-4150-b04c-4b1fdc123309`. The restore ran from `2026-08-27T20:30:54.286723Z` to `2026-08-27T20:42:44.966600Z` and finished `SUCCESSFUL` at 100 percent.
+- Collection verification: source and recovery had the same 15 top-level collection identities. All durable collection counts matched; source had 26 additional `operationalEvents` created after the backup snapshot (`8439` current versus `8413` restored).
+- Representative verification: `churches/agape-family-outreach-church` matched at 58 fields and `locations/palacios-texas` matched at 10 fields. All 27 restored composite indexes were `READY`.
+- Cleanup: the recovery database inherited delete protection. Its exact name, UID, completed source-backup relationship, and the source database's protection were rechecked before disabling protection only on the recovery database. The recovery database was deleted at `2026-08-27T20:45:16.529163Z` and a subsequent describe returned `NOT_FOUND`.
+- Final state: only source database `findyourchurchpal` remains in the normal database inventory; its delete protection and PITR are still enabled. The managed backup and both schedules remain intact.
+
+Result: **PASS**. Managed-backup restore permissions, data recovery, index recovery, scoped cleanup, and source-database protection are certified. Continue to verify a recent `READY` backup before each release or incident restore.
+
 ## Pre-Deployment Backup Checklist
 
 - [ ] Record production project, database, Storage bucket, App Hosting backend, release commit, and current serving revision.

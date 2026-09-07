@@ -12,7 +12,7 @@ Required approvals:
 - The launch owner has accepted the 9 moderate dependency advisory nodes with controls through August 14, 2026; reopen the gate if advisory severity or exposure changes.
 - Ministry operations has certified all 15 provider messages and the reserved-domain SMTP 550 failure path. Credential binding, sender, delivery, authentication headers, attachments, and account limits are verified; credential rotation remains owner-waived.
 - Accessibility/QA owner has reported the documented native Windows Narrator/Chrome listening matrix passed.
-- Operations has verified PITR, Storage soft delete, schedules, and a current protected export imported into an isolated recovery database. Restore the first scheduled managed artifact after it appears as a follow-up.
+- Operations has verified PITR, Storage soft delete, schedules, protected export/import recovery, and—on August 27, 2026—a scheduled managed-backup restore in an isolated database with exact cleanup.
 - Release owner must approve the merge/release window and the exact production rules/app revision before any remaining deployment step.
 - A second operator verifies the production project, database, bucket, backend, and canonical hostname before every external write.
 
@@ -265,7 +265,7 @@ Use only controlled test records. Do not use real registrant, child, medical, al
 
 - Decision: **CONDITIONAL GO for the controlled deployment window**. No merge, additional release deployment, Scheduler enablement, or registration opening is authorized by this record.
 - Full SMTP: session `20260714-154026` delivered all 15 Community Hub templates to the approved Gmail mailbox. PDF/XLSX attachments opened, sender authentication passed, production links were constrained to the canonical host, the support Reply-To and unmonitored notice were present, and a reserved invalid-domain recipient was rejected with sanitized SMTP 550.
-- Firestore recovery: current export `gs://findyourchurch-24562-firestore-backups/exports/prelaunch-20260714T203054Z` imported into isolated database `recovery-export-20260714-2031`; 42 churches and 1 location matched source counts and representative documents matched. The recovery database was deleted after an exact identifier check. Keep the protected export and restore the first scheduled managed artifact when it appears.
+- Firestore recovery: current export `gs://findyourchurch-24562-firestore-backups/exports/prelaunch-20260714T203054Z` imported into isolated database `recovery-export-20260714-2031`; 42 churches and 1 location matched source counts and representative documents matched. The recovery database was deleted after an exact identifier check. Keep the protected export. The scheduled managed-artifact restore follow-up passed on August 27, 2026.
 - Scheduler: production API is enabled. Job `community-hub-registration-jobs-production` is configured in `us-central1`, paused, scheduled every 15 minutes in `America/Chicago`, and uses 3 retries. Unauthorized access returned 401 and two authorized empty runs returned 200 without duplication. Enable only after steps 19–25 pass.
 - Accessibility/risk: the launch owner reported the Narrator matrix passed and accepted the 9 moderate dependency advisories with controls through August 14, 2026; 0 high/critical advisories remain.
 
@@ -303,7 +303,7 @@ Release state: **GO / live with active observation**.
 - App Check: valid browser traffic and representative sign-in passed while unattested/headless Authentication was rejected.
 - Scheduler: unauthorized/invalid requests returned 401, wrong environment returned 400, two authorized repeats returned 200 without duplicate or failed work, and Cloud Logging captured both. The production job is enabled; the first automatic run completed successfully at 2026-07-15T01:00:56Z.
 - Monitoring: 13 policies and 3 email channels are enabled. The old homepage content matcher was stale after the premium copy launch; the uptime check now measures canonical HTTPS 200 and fresh Google checker points pass. The new revision had zero error-level Cloud Run entries in the verification window.
-- Recovery: PITR/delete protection, daily/weekly schedules, protected export/import recovery, and seven-day Storage soft delete are active. The first scheduled managed-backup artifact remains unavailable and must be restored into an isolated database when it appears.
+- Recovery: PITR/delete protection, daily/weekly schedules, protected export/import recovery, and seven-day Storage soft delete are active. Scheduled backup `8c28bd31-3936-406e-b92e-7ed2bc0cfdc0` was restored and verified in isolated database `recovery-managed-20260827-1722` on August 27, 2026; the recovery database was removed after an exact second identifier check.
 - Release hygiene: temporary Auth, Firestore, and live Storage fixtures were deleted and verified absent. `main` was not modified and this branch was not pushed.
 
 Rollback remains mandatory on isolation/privacy failure, counter inconsistency or oversubscription, missing required email, duplicate jobs, valid-client App Check rejection, sustained 5xx/unavailability, broken existing church workflows, or unavailable monitoring.

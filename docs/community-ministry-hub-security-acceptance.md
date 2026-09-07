@@ -10,13 +10,23 @@ This record separates verified controls from risks that still require an owner d
 
 This decision is not merge or deployment authorization. The launch window must still approve and merge the reviewed release, deploy and verify production rules from that release, run controlled public/representative/admin/email/Scheduler smoke tests, and enable the paused Scheduler job only after those checks pass.
 
+## Managed Backup Restore Certification — August 27, 2026
+
+- Gmail alert thread `1a0286a3560f74b7` reported the production backup-storage metric absent beginning August 22; resolved message `1a03d1075cd36d91` closed after four days. An explicit production query then found 20 `READY` backups.
+- Backup `8c28bd31-3936-406e-b92e-7ed2bc0cfdc0` (snapshot `2026-08-27T17:22:43.448983Z`) restored successfully to isolated database `recovery-managed-20260827-1722` from `20:30:54Z` to `20:42:44Z`.
+- Source and recovery contained the same 15 top-level collection identities. Durable collection counts matched; the only delta was 26 `operationalEvents` written after the snapshot. Representative church/location documents matched identity and field counts (58 and 10), and all 27 recovery composite indexes were `READY`.
+- The recovery database inherited delete protection. After a second exact name, UID, backup-source, completion-state, and source-protection check, delete protection was disabled only on the recovery database and it was removed at `2026-08-27T20:45:16.529163Z`.
+- Final inventory contains only source database `findyourchurchpal`, still protected by delete protection and PITR. The backup and both schedules remain intact.
+
+Result: **PASS**. The managed-backup recovery follow-up is closed. The unrelated ambient GCloud project is `roi-personal-assistant`, so future production backup commands must continue to include `--project=findyourchurch-24562` explicitly.
+
 ## Production Infrastructure Preflight — July 14, 2026
 
 Every production write explicitly targeted project `findyourchurch-24562`. The verified database is `findyourchurchpal` in `nam5`, the bucket is `findyourchurch-24562.firebasestorage.app`, and the App Hosting backend is `findyourchurch-palacios`. The Firebase CLI remained selected to staging; no command relied on its ambient selection.
 
 | Area | Verified production evidence | Result / remaining gate |
 | --- | --- | --- |
-| Firestore recovery | Point-in-time recovery and database delete protection are enabled. Daily backups retain 14 days and Sunday weekly backups retain 84 days. A PITR clone passed. The owner then authorized an immediate export to `gs://findyourchurch-24562-firestore-backups/exports/prelaunch-20260714T203054Z`; an isolated import into `recovery-export-20260714-2031` matched 42 churches and 1 location, and the recovery database was removed. | Current export and isolated recovery passed. The first scheduled managed-backup artifact has not appeared; verify and restore it when available as a follow-up, but the system now has a current independently restored prelaunch backup. |
+| Firestore recovery | Point-in-time recovery and database delete protection are enabled. Daily backups retain 14 days and Sunday weekly backups retain 84 days. A PITR clone and protected export/import passed in July. The first managed-backup restore later passed on August 27, 2026; see the current certification below. | Pass. Export/import, PITR clone, managed-backup restore, index recovery, cleanup, and retained source protection have all been verified. |
 | Storage recovery | Seven-day soft delete was already active. A uniquely named fictitious object was uploaded, deleted, found as soft-deleted, restored, checksum/size matched, and deleted again. | Pass. Object versioning remains off; temporary private exports continue to rely on soft delete plus application expiry. |
 | App Check | Production reCAPTCHA Enterprise provider is registered for the canonical/App Hosting domains. The served revision exchanged a reCAPTCHA Enterprise token for an App Check token with HTTP 200. Firestore, Storage, and Authentication were then atomically changed to `ENFORCED`. | Pass. An unattested Authentication probe is rejected with HTTP 401 and an attested browser request passes App Check and reaches normal Authentication validation. |
 | Monitoring | Error Reporting API enabled; three email channels, one content-matched HTTPS uptime check, 12 sanitized log metrics, and 13 threshold policies are enabled. A controlled configuration-failure incident opened, emailed `michaelgatica@gmail.com`, and resolved. The uptime policy's stale check ID was corrected to the verified production check; the continuously failing homepage then opened a real critical incident after five minutes and delivered the critical outage email to the same mailbox. | Pass for the verified recipient and critical website-unavailable path. Support and escalation mailbox receipt still needs confirmation by their owners. |
@@ -37,7 +47,7 @@ Owner decisions are recorded without inference:
 | Sender and support routing | Approved | Staging uses `noreply@findyourchurchpalacios.org`; `Reply-To` and the required text/HTML notice direct replies and questions to `support@findyourchurchpalacios.org`. The application rejects a noreply configuration with any other reply-to address. |
 | App Check | Approved and enforced | Production token exchange returned HTTP 200, Firestore/Storage/Authentication are `ENFORCED`, an unattested Authentication request is rejected, and an attested browser request succeeds through the App Check gate. |
 | Monitoring stack and recipients | Approved | Google Cloud Monitoring, Error Reporting, and Cloud Logging selected. Three email channels and 13 enabled policies implement the owner's thresholds. A controlled alert was received through the approved channel. |
-| Firestore backup / Storage recovery approach | Approved and verified | Daily 14-day plus Sunday weekly 12-week Firestore schedules are configured. The dedicated export bucket enforces uniform access, public-access prevention, and seven-day soft delete. A current production export imported into an isolated database with matching source counts and representative records; the recovery database was removed. The first scheduled managed artifact remains a documented follow-up. |
+| Firestore backup / Storage recovery approach | Approved and verified | Daily 14-day plus Sunday weekly 12-week Firestore schedules are configured. The dedicated export bucket enforces uniform access, public-access prevention, and seven-day soft delete. Both the protected export/import and the August 27 managed-backup restore passed in isolated databases with matching inventory/representative evidence and exact cleanup. |
 | Operational retention categories | Approved | TTL is active for audit, email, terminal Scheduler-job, and operational-event records. Current periods are 400, 180, 90, and 180 days respectively. Existing staging records were backfilled without registration answers or credentials. |
 | Dependency risk | Approved with controls | The launch owner explicitly accepted all 9 moderate nodes through the August 14, 2026 target. There are 0 high and 0 critical advisories; no force fix or unsupported override was applied. |
 | Native screen reader | Owner reported pass | The launch owner explicitly reported the documented hosted-staging Windows Narrator/Chrome listening matrix as passed. No critical or high native-reader finding was reported. This is owner-supplied manual evidence. |
@@ -130,7 +140,7 @@ These gaps do not weaken the authorization decision itself. Production monitorin
 
 The July 14 registry recheck found no safe nonbreaking dependency change to apply. Firebase Admin `14.1.0`, `@google-cloud/storage` `7.21.0`, and ExcelJS `4.4.0` are their latest published releases. The fixed Cloud transport releases require upstream parent-package major changes; ExcelJS has no newer release and still carries UUID 8; Next's available remediation requires the Next 16 major line. npm's suggested direct fixes are incompatible downgrades. No force fix or unsupported override was applied.
 
-Firestore exposes managed-backup creation through schedules, not an on-demand backup-create operation. The production daily and weekly schedules exist, but the first scheduled artifact has not yet appeared in `projects/findyourchurch-24562/locations/nam5/backups`. To avoid launching without a current verified recovery point, the owner authorized an immediate Firestore export to the protected production backup bucket. The export imported into an isolated database, source counts and representative records matched, and the recovery database was removed. Restore the first scheduled managed artifact when available as an operational follow-up.
+Firestore exposes managed-backup creation through schedules, not an on-demand backup-create operation. At the July 14 checkpoint the first scheduled artifact had not appeared, so the owner authorized an immediate Firestore export to the protected production backup bucket. That export/import passed. The later August 27 managed-backup restore certification below closes the scheduled-artifact follow-up.
 
 ## Blocking Acceptance Checklist
 
@@ -144,7 +154,7 @@ Firestore exposes managed-backup creation through schedules, not an on-demand ba
 - [x] Bind the approved noreply credential through production Secret Manager and verify sender, delivery, authentication headers, Return-Path, support Reply-To, and the unmonitored-mailbox notice without exposing it.
 - [x] Authorized reserved-domain invalid-recipient probe returned sanitized SMTP 550 before delivery; no third party was contacted.
 - [x] Record a current protected Firestore export and non-destructive isolated import check; 42 churches and 1 location matched and the recovery database was removed.
-- [ ] Restore the first scheduled managed-backup artifact after it appears as an operational follow-up.
+- [x] Restore a scheduled managed-backup artifact in an isolated database, verify collection/representative/index evidence, and remove only the recovery database after a second identifier check; completed August 27, 2026.
 - [x] Production PITR, database delete protection, managed-backup schedules, and Storage soft-delete protection are confirmed; PITR clone and Storage object recovery passed.
 - [x] Production App Check token exchange and enforcement pass for Authentication, Firestore, and Storage.
 - [x] Production SMTP credential is privately bound and controlled delivery/receipt/authentication headers pass.
@@ -153,7 +163,7 @@ Firestore exposes managed-backup creation through schedules, not an on-demand ba
 - [x] Production Scheduler API/job/authentication/repeat-empty-run checks pass; the job remains paused.
 - [x] Deploy and verify the committed production Firestore/Storage rules and run final controlled launch-window smoke before enabling Scheduler or opening registrations.
 
-At the prelaunch checkpoint, owner-risk blockers were resolved and the recommendation was **CONDITIONAL GO for a controlled deployment window**. The production closure below supersedes that state; the scheduled-backup restore remains the only unchecked operational follow-up.
+At the prelaunch checkpoint, owner-risk blockers were resolved and the recommendation was **CONDITIONAL GO for a controlled deployment window**. The production closure below supersedes that state; the August 27 managed-backup certification later closed the final recovery follow-up.
 
 ## Production Launch Closure — July 15, 2026
 
@@ -163,4 +173,4 @@ The controlled production fixture used no real church or sensitive registrant da
 
 The old uptime content matcher became false when the premium homepage copy replaced the prior phrase. Canonical HTTPS remained HTTP 200. Monitoring was corrected to use status-based availability and fresh Google checker points pass. This incident reinforces the existing rule that monitoring changes are part of the release diff and that stale alerts/content matchers trigger rollback review.
 
-Accepted residual risks remain unchanged: 9 moderate advisories through 2026-08-14, owner-supplied Narrator evidence, unavailable native Safari hardware, and the bounded local-launch export/telemetry limitations. The first scheduled Firestore managed-backup artifact has not appeared; restoring it in isolation remains the only open recovery follow-up. Protected export/import, PITR clone, and Storage soft-delete recovery evidence already passed.
+Accepted residual risks at this historical checkpoint were 9 moderate advisories through 2026-08-14, owner-supplied Narrator evidence, unavailable native Safari hardware, and bounded local-launch export/telemetry limitations. The August 27 managed-backup certification closed the previously open recovery follow-up; protected export/import, PITR clone, managed-backup restore, and Storage soft-delete recovery evidence now pass.

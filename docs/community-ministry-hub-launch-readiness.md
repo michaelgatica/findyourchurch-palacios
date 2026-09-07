@@ -846,3 +846,15 @@ Logo uploads are now constrained to PNG/JPG/WebP, 8 MB maximum, 256–2048 pixel
 - Gmail Search Console notice `19fdb0d944778087` reported two non-critical Event structured-data suggestions: missing `performer` and `offers`. Commit `83bc820` adds both fields to event JSON-LD, with a `PerformingGroup` performer and an `Offer` containing the canonical event URL, USD currency, availability, and cost description. Static tests and the deployed staging JSON-LD assertions passed; production App Hosting revision `findyourchurch-palacios-build-2026-08-07-004` is healthy at 100% traffic.
 - Search Console has not yet re-crawled the corrected production pages. The current Gmail account could not open the property UI, so the owner must grant property access (or use the verified owner account), inspect the live URL, and request validation. Do not claim Google validation until that recrawl completes.
 - Historical GitHub failure notices for this repository are stale/deleted runs. Current GitHub evidence shows `Validate build` run `31067259443` and scheduled `Annual Listing Verification` run `31118597052` completed successfully on `main`; no current CI failure is open.
+
+## Managed Backup Recovery Follow-up — August 27, 2026
+
+This section supersedes every earlier statement in this document that no scheduled managed-backup artifact existed or that its isolated restore remained open.
+
+- Gmail showed the production backup-storage-metric incident opened August 22 and resolved August 26. No separate Gmail message with “Artifact” in its subject was present.
+- Explicit `--project=findyourchurch-24562` inventory found 20 `READY` backups and two schedules. The ambient GCloud project is `roi-personal-assistant`, so future production queries must never rely on ambient context.
+- Backup `8c28bd31-3936-406e-b92e-7ed2bc0cfdc0`, snapshot `2026-08-27T17:22:43.448983Z`, restored successfully into `recovery-managed-20260827-1722`.
+- Source and recovery had the same 15 top-level collection identities. Durable collection counts matched; only `operationalEvents` differed by 26 newer source records written after the snapshot. Representative church/location identities and field counts matched, and all 27 restored composite indexes were `READY`.
+- After a second exact name, UID, source-backup, completion-state, and source-protection check, delete protection was disabled only on the recovery database and it was removed. Final inventory contains only protected source database `findyourchurchpal`; PITR remains enabled and the backup/schedules remain intact.
+
+Result: **PASS**. Managed-backup recovery is certified; periodic revalidation remains normal operations work, not an open launch blocker.

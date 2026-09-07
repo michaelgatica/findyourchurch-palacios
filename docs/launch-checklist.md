@@ -378,7 +378,7 @@ Blocking approvals/configuration:
 - [x] Production Firestore PITR, schedules, current export/import recovery, dedicated protected export bucket, and Storage soft-delete recovery are verified.
 - [x] Launch owner explicitly waived SMTP credential rotation; do not reproduce the credential in source, docs, or reports.
 - [x] Approved noreply credential is bound through production Secret Manager; all 15 templates were received and the reserved-domain failure probe returned sanitized SMTP 550.
-- [ ] Restore the first scheduled managed-backup artifact after it appears. This is a follow-up, not a substitute for the already completed current export/import recovery.
+- [x] Restore a scheduled managed-backup artifact in an isolated database; backup `8c28bd31-3936-406e-b92e-7ed2bc0cfdc0` passed collection, representative-document, 27-index, and exact-cleanup verification on August 27, 2026.
 - [x] Production Firebase project/database/bucket, App Hosting backend, secrets, canonical DNS/TLS, SMTP DNS, Scheduler, indexes, and rules received deployment-window verification.
 
 ## Concise Post-Deployment Smoke Checklist
@@ -405,7 +405,7 @@ Rollback immediately for cross-church/private-data exposure, oversubscription/co
 - [x] Staging daily/weekly Firestore backup schedules created and Storage seven-day soft-delete recovery exercised.
 - [x] Firestore TTL active for audit/email/terminal-job/operational records; safe superadmin summaries visible.
 - [x] Current production export `prelaunch-20260714T203054Z` imported into an isolated recovery database; 42 churches and 1 location matched, and the recovery database was removed.
-- [ ] First scheduled managed-backup artifact is restored after it appears as an operational follow-up.
+- [x] Scheduled managed-backup artifact restored and verified in isolation on August 27, 2026; the recovery database was removed after a second identifier/protection check.
 - [x] Launch owner explicitly waived SMTP credential rotation; the exception is recorded.
 - [x] Approved noreply credential is privately bound in production Secret Manager; SMTP 250 acceptance, Gmail receipt, SPF/DKIM/DMARC, TLS, Return-Path, support Reply-To, and the unmonitored notice pass.
 - [x] Authorized reserved `.invalid` recipient probe was rejected at SMTP with sanitized 550; no third party was contacted.
@@ -420,7 +420,7 @@ Rollback immediately for cross-church/private-data exposure, oversubscription/co
 - [x] Daily 14-day and Sunday weekly 84-day managed backup schedules created.
 - [x] Production PITR clone completed, representative church/location records matched, and recovery database was removed.
 - [x] A current production export was imported into an isolated recovery database, source counts and representative records matched, and the recovery database was removed.
-- [ ] Restore the first scheduled managed-backup artifact after it appears and retain that evidence as a follow-up.
+- [x] Restore a scheduled managed-backup artifact and retain the evidence; completed August 27, 2026 using isolated database `recovery-managed-20260827-1722`.
 - [x] Production Storage seven-day soft-delete recovery exercise passed.
 - [x] Production monitoring resources created; one controlled alert opened/resolved and the corrected five-minute website-unavailable policy delivered a real critical outage alert to the launch-owner Gmail mailbox.
 - [x] Production Cloud Logging retention verified: `_Default` 30 days, locked `_Required` 400 days.
@@ -462,7 +462,7 @@ Focused closure recertification passed TypeScript, validation/report/Scheduler/p
 - [x] Enable the production Scheduler only after all preceding smoke checks pass.
 - [x] Begin the staffed launch observation window and retain rollback readiness.
 
-Current gate: **GO / live with active observation.** The first scheduled managed-backup restore remains an operational follow-up.
+Current gate: **GO / live with active observation.** The scheduled managed-backup restore follow-up passed on August 27, 2026.
 
 ## August 8 AI Review Release
 
@@ -493,5 +493,5 @@ Current gate: **GO / live with active observation.**
 - [x] Scheduler missing/invalid authentication, environment guard, two authorized repeats, safe logs, enablement, and first automatic run passed.
 - [x] Thirteen alert policies, three channels, Cloud Logging/Error Reporting, and fresh status-based uptime points passed after removing a stale pre-redesign content matcher.
 - [x] PITR/delete protection, daily/weekly schedules, protected export/import recovery, and Storage seven-day soft delete remain active.
-- [ ] Restore the first scheduled managed-backup artifact in an isolated database when it appears and retain the evidence.
+- [x] Restore a scheduled managed-backup artifact in an isolated database and retain the evidence; completed August 27, 2026 with matching durable counts, representative records, and 27 ready indexes.
 - [x] `main` was not modified and the premium production branch was not pushed by this task.
