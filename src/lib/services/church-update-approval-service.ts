@@ -3,7 +3,10 @@ import {
   mapChurchDocumentToChurchRecord,
   mapDraftToChurchDocument,
 } from "@/lib/firebase/firestore";
-import { safeRevalidatePath } from "@/lib/revalidation";
+import {
+  safeRevalidatePath,
+  safeRevalidatePublicChurchContent,
+} from "@/lib/revalidation";
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
 import {
   getChurchByIdFromFirebase,
@@ -132,8 +135,7 @@ export async function approvePendingChurchUpdate(input: {
   safeRevalidatePath(`/admin/updates/${updateRequest.id}`);
   safeRevalidatePath("/portal");
   safeRevalidatePath("/portal/updates");
-  safeRevalidatePath("/churches");
-  safeRevalidatePath(buildChurchProfilePath(updatedChurch));
+  safeRevalidatePublicChurchContent([buildChurchProfilePath(updatedChurch)]);
 
   return updatedChurch;
 }

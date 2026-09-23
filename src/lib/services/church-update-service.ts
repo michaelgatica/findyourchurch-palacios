@@ -5,7 +5,10 @@ import {
 } from "@/lib/firebase/firestore";
 import { normalizeServiceTimeInput } from "@/lib/service-time-options";
 import { uploadChurchAssetsToFirebaseStorage } from "@/lib/firebase/storage";
-import { safeRevalidatePath } from "@/lib/revalidation";
+import {
+  safeRevalidatePath,
+  safeRevalidatePublicChurchContent,
+} from "@/lib/revalidation";
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
 import {
   getChurchByIdFromFirebase,
@@ -227,8 +230,7 @@ export async function submitRepresentativeChurchUpdate(input: {
     safeRevalidatePath("/portal/updates");
     safeRevalidatePath("/admin");
     safeRevalidatePath("/admin/updates");
-    safeRevalidatePath("/churches");
-    safeRevalidatePath(buildChurchProfilePath(updatedChurch));
+    safeRevalidatePublicChurchContent([buildChurchProfilePath(updatedChurch)]);
 
     return {
       mode: "auto_published" as const,

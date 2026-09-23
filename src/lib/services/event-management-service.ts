@@ -5,6 +5,8 @@ import {
   deleteFirebaseStorageObjectIfPresent,
   uploadEventFlyerToFirebaseStorage,
 } from "@/lib/firebase/storage";
+import { buildEventPath } from "@/lib/event-utils";
+import { safeRevalidatePublicEventContent } from "@/lib/revalidation";
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
 import {
   createUniqueEventSlugFromFirebase,
@@ -53,6 +55,13 @@ function assertAllowedTransition(currentStatus: EventStatus, nextStatus: EventSt
   }
 
   throw new Error(`Events cannot move from ${currentStatus} to ${nextStatus}.`);
+}
+
+function revalidatePublicEvent(event: EventRecord) {
+  safeRevalidatePublicEventContent([
+    buildEventPath(event),
+    `${buildEventPath(event)}/calendar.ics`,
+  ]);
 }
 
 function buildEventRecord(input: {
@@ -338,6 +347,7 @@ export async function createManagedEvent(input: {
     actorRole: access.actorRole,
   });
   await syncPublicEventFromFirebase(savedEvent);
+  revalidatePublicEvent(savedEvent);
 
   return savedEvent;
 }
@@ -409,6 +419,7 @@ export async function updateManagedEvent(input: {
     actorRole: access.actorRole,
   });
   await syncPublicEventFromFirebase(savedEvent);
+  revalidatePublicEvent(savedEvent);
 
   return savedEvent;
 }
@@ -458,6 +469,7 @@ export async function transitionManagedEvent(input: {
         : access.event.publishedAt ?? null,
   });
   await syncPublicEventFromFirebase(updatedEvent);
+  revalidatePublicEvent(updatedEvent);
 
   await createAuditLogInFirebase({
     entityType: "event",

@@ -1,3 +1,9 @@
+import { unstable_cache } from "next/cache";
+
+import {
+  publicEventDataCacheTag,
+  publicEventDataRevalidateSeconds,
+} from "@/lib/public-cache";
 import {
   getPublicEventBySlugFromFirebase,
   getUpcomingPublishedEventsForChurchFromFirebase,
@@ -20,9 +26,37 @@ function sortUpcomingEvents(events: EventRecord[]) {
     .sort((leftEvent, rightEvent) => leftEvent.startsAt.localeCompare(rightEvent.startsAt));
 }
 
+const getCachedUpcomingPublishedEventsFromFirebase = unstable_cache(
+  async (limit: number) => getUpcomingPublishedEventsFromFirebase(limit),
+  ["public-upcoming-events-v1"],
+  {
+    revalidate: publicEventDataRevalidateSeconds,
+    tags: [publicEventDataCacheTag],
+  },
+);
+
+const getCachedUpcomingPublishedEventsForChurchFromFirebase = unstable_cache(
+  async (churchId: string, limit: number) =>
+    getUpcomingPublishedEventsForChurchFromFirebase(churchId, limit),
+  ["public-upcoming-events-for-church-v1"],
+  {
+    revalidate: publicEventDataRevalidateSeconds,
+    tags: [publicEventDataCacheTag],
+  },
+);
+
+const getCachedPublicEventBySlugFromFirebase = unstable_cache(
+  async (eventSlug: string) => getPublicEventBySlugFromFirebase(eventSlug),
+  ["public-event-by-slug-v1"],
+  {
+    revalidate: publicEventDataRevalidateSeconds,
+    tags: [publicEventDataCacheTag],
+  },
+);
+
 export async function getUpcomingPublishedEvents(limit = 12) {
   if (getRepositoryMode() === "firebase") {
-    const events = await getUpcomingPublishedEventsFromFirebase(limit);
+    const events = await getCachedUpcomingPublishedEventsFromFirebase(limit);
 
     if (events.length > 0 || !canUseLocalEventFallback()) {
       return events;
@@ -38,7 +72,10 @@ export async function getUpcomingPublishedEvents(limit = 12) {
 
 export async function getUpcomingPublishedEventsForChurch(churchId: string, limit = 6) {
   if (getRepositoryMode() === "firebase") {
-    const events = await getUpcomingPublishedEventsForChurchFromFirebase(churchId, limit);
+    const events = await getCachedUpcomingPublishedEventsForChurchFromFirebase(
+      churchId,
+      limit,
+    );
 
     if (events.length > 0 || !canUseLocalEventFallback()) {
       return events;
@@ -56,7 +93,7 @@ export async function getUpcomingPublishedEventsForChurch(churchId: string, limi
 
 export async function getPublicEventBySlug(eventSlug: string) {
   if (getRepositoryMode() === "firebase") {
-    const event = await getPublicEventBySlugFromFirebase(eventSlug);
+    const event = await getCachedPublicEventBySlugFromFirebase(eventSlug);
 
     if (event || !canUseLocalEventFallback()) {
       return event;

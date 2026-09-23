@@ -1,5 +1,8 @@
-import { revalidatePath } from "next/cache";
-
+import { buildEventPath } from "@/lib/event-utils";
+import {
+  safeRevalidatePath,
+  safeRevalidatePublicEventContent,
+} from "@/lib/revalidation";
 import { getEventByIdFromFirebase, syncPublicEventFromFirebase, updateEventInFirebase } from "@/lib/repositories/firebase-event-repository";
 import {
   listAdminEventsFromFirebase,
@@ -99,8 +102,11 @@ export async function transitionPlatformEvent(input: {
     summary: "Platform administrator changed an event status.",
     metadata: { from: event.status, to: updated.status },
   });
-  revalidatePath("/admin/events");
-  revalidatePath("/events");
+  safeRevalidatePath("/admin/events");
+  safeRevalidatePublicEventContent([
+    buildEventPath(updated),
+    `${buildEventPath(updated)}/calendar.ics`,
+  ]);
   return updated;
 }
 
@@ -131,8 +137,11 @@ export async function setPlatformEventFeatured(input: {
     actorId: input.actorUserId,
     summary: "Platform administrator changed event featured status.",
   });
-  revalidatePath("/admin/events");
-  revalidatePath("/");
+  safeRevalidatePath("/admin/events");
+  safeRevalidatePublicEventContent([
+    buildEventPath(updated),
+    `${buildEventPath(updated)}/calendar.ics`,
+  ]);
   return updated;
 }
 
@@ -168,7 +177,7 @@ export async function setPlatformEventEditingLock(input: {
     actorId: input.actorUserId,
     summary: "Platform administrator changed event editing lock.",
   });
-  revalidatePath("/admin/events");
+  safeRevalidatePath("/admin/events");
   return updated;
 }
 
@@ -198,7 +207,7 @@ export async function savePlatformCategory(input: {
     actorRole: "admin",
     after: { key: category.key, group: category.group, label: category.label, isActive: category.isActive },
   });
-  revalidatePath("/admin/event-categories");
+  safeRevalidatePath("/admin/event-categories");
   return category;
 }
 
@@ -231,7 +240,7 @@ export async function updatePlatformEventReport(input: {
     after: { status: input.status },
     note: input.internalNote ?? undefined,
   });
-  revalidatePath("/admin/event-reports");
+  safeRevalidatePath("/admin/event-reports");
   return report;
 }
 

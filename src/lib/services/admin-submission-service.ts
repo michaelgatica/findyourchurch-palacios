@@ -1,5 +1,8 @@
 import { buildChurchProfilePath } from "@/lib/config/site";
-import { safeRevalidatePath } from "@/lib/revalidation";
+import {
+  safeRevalidatePath,
+  safeRevalidatePublicChurchContent,
+} from "@/lib/revalidation";
 import { getChurchByIdFromFirebase, upsertChurchFromSubmissionApproval } from "@/lib/repositories/firebase-church-repository";
 import { createAuditLogInFirebase, listAuditLogsForEntity } from "@/lib/repositories/firebase-audit-log-repository";
 import { listEmailLogsForEntity } from "@/lib/repositories/firebase-email-log-repository";
@@ -314,8 +317,9 @@ export async function approveSubmission(input: {
   safeRevalidatePath("/admin");
   safeRevalidatePath("/admin/submissions");
   safeRevalidatePath(`/admin/submissions/${submission.id}`);
-  safeRevalidatePath("/churches");
-  safeRevalidatePath(buildChurchProfilePath(assignmentResult.church));
+  safeRevalidatePublicChurchContent([
+    buildChurchProfilePath(assignmentResult.church),
+  ]);
 }
 
 export async function denySubmission(input: {

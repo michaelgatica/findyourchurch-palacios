@@ -4,7 +4,10 @@ import {
   buildAbsoluteUrl,
   buildChurchProfilePath,
 } from "@/lib/config/site";
-import { safeRevalidatePath } from "@/lib/revalidation";
+import {
+  safeRevalidatePath,
+  safeRevalidatePublicChurchContent,
+} from "@/lib/revalidation";
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
 import {
   getChurchByIdFromFirebase,
@@ -336,9 +339,7 @@ export async function acknowledgeChurchListingByToken(listingVerificationToken: 
     note: "The church listing was confirmed as active from an email acknowledgement link.",
   });
 
-  safeRevalidatePath("/");
-  safeRevalidatePath("/churches");
-  safeRevalidatePath(buildChurchProfilePath(church));
+  safeRevalidatePublicChurchContent([buildChurchProfilePath(church)]);
 
   return {
     status: "acknowledged" as const,
@@ -493,9 +494,7 @@ export async function processAnnualListingVerifications(options?: {
         }
 
         if (!dryRun) {
-          safeRevalidatePath("/");
-          safeRevalidatePath("/churches");
-          safeRevalidatePath(buildChurchProfilePath(church));
+          safeRevalidatePublicChurchContent([buildChurchProfilePath(church)]);
         }
 
         summary.archived += 1;
