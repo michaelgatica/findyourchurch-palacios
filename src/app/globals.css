@@ -1741,6 +1741,15 @@ input[type="checkbox"] {
   padding: 1.8rem;
 }
 
+.admin-review-actions {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .form-alert {
   padding: 0.9rem 1rem;
   border-radius: 16px;

@@ -215,6 +215,25 @@ async function collectByField(
   }
 }
 
+export async function findAcceptanceSubmissions(request: APIRequestContext, churchSlug: string) {
+  const matches = new Map<string, FirestoreDocument>();
+  // Submissions store the custom share slug inside churchDraft; older fixtures
+  // only have the generated listing slug. Query each exact identity, never names.
+  const queries: Array<[string, string]> = [
+    ["customShareSlug", churchSlug],
+    ["churchDraft.customShareSlug", churchSlug],
+  ];
+  if (/^faith-harbor-acceptance-\d{14}$/.test(churchSlug)) {
+    queries.push(["slug", churchSlug.replace("faith-harbor-acceptance-", "faith-harbor-acceptance-church-")]);
+  }
+  for (const [field, value] of queries) {
+    for (const document of await queryFirestoreDocuments(request, "churchSubmissions", field, value)) {
+      matches.set(document.name, document);
+    }
+  }
+  return [...matches.values()];
+}
+
 export async function cleanupProductionAcceptanceFixture(
   request: APIRequestContext,
   input: {
@@ -223,12 +242,7 @@ export async function cleanupProductionAcceptanceFixture(
   },
 ) {
   const documents = new Map<string, FirestoreDocument>();
-  const submissions = await queryFirestoreDocuments(
-    request,
-    "churchSubmissions",
-    "customShareSlug",
-    input.churchSlug,
-  );
+  const submissions = await findAcceptanceSubmissions(request, input.churchSlug);
   const churches = await queryFirestoreDocuments(
     request,
     "churches",
@@ -333,7 +347,7 @@ export async function cleanupProductionAcceptanceFixture(
   await batchDeleteAuthUsers(request, userIds);
 
   const [remainingSubmissions, remainingChurches, remainingUsers] = await Promise.all([
-    queryFirestoreDocuments(request, "churchSubmissions", "customShareSlug", input.churchSlug),
+    findAcceptanceSubmissions(request, input.churchSlug),
     queryFirestoreDocuments(request, "churches", "customShareSlug", input.churchSlug),
     lookupAuthUsers(request, input.emails),
   ]);

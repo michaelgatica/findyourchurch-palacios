@@ -73,6 +73,13 @@ export async function approvePendingChurchUpdate(input: {
     throw new Error("The church update request could not be found.");
   }
 
+  // A retry of a completed approval must never reapply an older listing draft.
+  if (updateRequest.status === "approved") {
+    const currentChurch = await getChurchByIdFromFirebase(updateRequest.churchId);
+    if (!currentChurch) throw new Error("The church listing could not be found.");
+    return currentChurch;
+  }
+
   if (updateRequest.status !== "pending_review") {
     throw new Error("Only a pending church update request can be approved.");
   }

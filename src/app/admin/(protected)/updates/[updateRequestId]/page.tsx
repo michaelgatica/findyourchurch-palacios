@@ -3,10 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AdminStatusBadge } from "@/components/admin/admin-status-badge";
+import { UpdateReviewActions } from "@/components/admin/update-review-actions";
 import {
-  approveUpdateRequestAction,
-  denyUpdateRequestAction,
-  requestUpdateChangesAction,
   saveUpdateInternalNoteAction,
   sendUpdatePublicMessageAction,
 } from "@/lib/actions/admin-review";
@@ -333,39 +331,7 @@ export default async function AdminUpdateReviewPage({ params }: AdminUpdateRevie
       </div>
 
       <div className="admin-two-column">
-        <div className="panel">
-          <h2>Review actions</h2>
-          <div className="section-stack">
-            <form action={approveUpdateRequestAction}>
-              <input type="hidden" name="updateRequestId" value={reviewData.updateRequest.id} />
-              <button type="submit" className="button button--primary">
-                Approve update
-              </button>
-            </form>
-
-            <form action={requestUpdateChangesAction} className="submission-form">
-              <input type="hidden" name="updateRequestId" value={reviewData.updateRequest.id} />
-              <label className="field field--full">
-                <span className="field__label">Request changes</span>
-                <textarea name="adminMessage" required />
-              </label>
-              <button type="submit" className="button button--secondary">
-                Request changes
-              </button>
-            </form>
-
-            <form action={denyUpdateRequestAction} className="submission-form">
-              <input type="hidden" name="updateRequestId" value={reviewData.updateRequest.id} />
-              <label className="field field--full">
-                <span className="field__label">Deny update</span>
-                <textarea name="adminMessage" required />
-              </label>
-              <button type="submit" className="button button--ghost">
-                Deny update
-              </button>
-            </form>
-          </div>
-        </div>
+        <UpdateReviewActions updateRequestId={reviewData.updateRequest.id} status={reviewData.updateRequest.status} />
 
         <div className="panel">
           <h2>Notes and messages</h2>
