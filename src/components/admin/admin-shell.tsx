@@ -1,46 +1,6 @@
-import Link from "next/link";
-
+import { AdminNav } from "@/components/admin/admin-nav";
 import { AdminSignOutButton } from "@/components/admin/admin-signout-button";
 import { getNonProductionEnvironmentLabel } from "@/lib/app-environment";
-
-const adminNavigationItems = [
-  {
-    href: "/admin",
-    label: "Dashboard",
-  },
-  {
-    href: "/admin/submissions",
-    label: "Submissions",
-  },
-  {
-    href: "/admin/churches",
-    label: "Churches",
-  },
-  {
-    href: "/admin/events",
-    label: "Events",
-  },
-  {
-    href: "/admin/event-reports",
-    label: "Reports",
-  },
-  {
-    href: "/admin/event-categories",
-    label: "Categories",
-  },
-  {
-    href: "/admin/ops",
-    label: "Ops",
-  },
-  {
-    href: "/admin/updates",
-    label: "Updates",
-  },
-  {
-    href: "/admin/claims",
-    label: "Claims",
-  },
-] as const;
 
 interface AdminShellProps {
   adminName: string;
@@ -73,13 +33,7 @@ export function AdminShell({ adminName, adminEmail, children }: AdminShellProps)
           <AdminSignOutButton />
         </div>
 
-        <nav className="admin-nav" aria-label="Admin">
-          {adminNavigationItems.map((navigationItem) => (
-            <Link key={navigationItem.href} href={navigationItem.href} className="admin-nav__link">
-              {navigationItem.label}
-            </Link>
-          ))}
-        </nav>
+        <AdminNav />
 
         {children}
       </div>

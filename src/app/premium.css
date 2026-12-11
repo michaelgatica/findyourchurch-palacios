@@ -636,8 +636,7 @@ select {
   width: min(calc(100% - 2rem), 1480px);
 }
 
-.portal-shell,
-.admin-shell {
+.portal-shell {
   display: grid;
   grid-template-columns: 230px minmax(0, 1fr);
   grid-template-areas:
@@ -653,9 +652,37 @@ select {
   box-shadow: var(--shadow-md);
 }
 
-.portal-shell > .nonproduction-banner,
+.admin-page .admin-shell {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-areas:
+    "banner banner"
+    "header header"
+    "nav content";
+  align-items: start;
+  gap: 0;
+  overflow: clip;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background:
+    linear-gradient(rgba(247, 245, 239, 0.82), rgba(247, 245, 239, 0.82)),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgba(6, 56, 28, 0.014) 3px 4px);
+  box-shadow: var(--shadow-md);
+}
+
+.portal-shell > .nonproduction-banner {
+  grid-area: banner;
+  border-radius: 0;
+}
+
 .admin-shell > .nonproduction-banner {
   grid-area: banner;
+  width: 100%;
+  margin-bottom: 0;
+  padding-inline: 1.75rem;
+  border-top: 0;
+  border-inline: 0;
   border-radius: 0;
 }
 
@@ -663,6 +690,7 @@ select {
 .admin-shell__header {
   grid-area: header;
   align-items: center;
+  gap: 1rem;
   padding: 1.5rem 1.75rem;
   border-bottom: 1px solid var(--border);
   background: #fff;
@@ -674,8 +702,7 @@ select {
   font-size: clamp(1.55rem, 2.5vw, 2.35rem);
 }
 
-.portal-nav,
-.admin-nav {
+.portal-nav {
   grid-area: nav;
   align-content: start;
   min-width: 0;
@@ -683,6 +710,143 @@ select {
   border-radius: 0;
   background:
     linear-gradient(180deg, var(--forest-950), var(--deep-green));
+}
+
+.admin-nav {
+  grid-area: nav;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-width: 0;
+  margin: 1.5rem 0 1.5rem 1.5rem;
+  padding: 1.05rem 0.8rem 0.9rem;
+  border: 1px solid rgba(237, 198, 91, 0.22);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 18% 0%, rgba(237, 198, 91, 0.12), transparent 36%),
+    linear-gradient(180deg, #032b16 0%, #06381c 62%, #052e18 100%);
+  box-shadow: 0 12px 26px rgba(3, 43, 22, 0.14);
+}
+
+.admin-nav::before {
+  display: none;
+}
+
+.admin-nav__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.admin-nav__heading {
+  min-width: 0;
+}
+
+.admin-nav__eyebrow {
+  margin: 0;
+  padding: 0 0.45rem;
+  color: var(--soft-gold);
+  font-family: var(--font-heading), sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.admin-nav__current-label {
+  display: none;
+  margin: 0;
+}
+
+.admin-nav__toggle {
+  display: none;
+}
+
+.admin-nav__toggle-icon {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  transition: transform 160ms ease;
+}
+
+.admin-nav__toggle[aria-expanded="true"] .admin-nav__toggle-icon {
+  transform: rotate(180deg);
+}
+
+.admin-nav__links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.admin-nav .admin-nav__link {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.admin-nav .admin-nav__link:hover,
+.admin-nav .admin-nav__link:focus-visible {
+  border-color: rgba(237, 198, 91, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.admin-nav .admin-nav__link:focus-visible,
+.admin-nav__toggle:focus-visible {
+  outline: 2px solid var(--soft-gold);
+  outline-offset: 2px;
+}
+
+.admin-nav .admin-nav__link[aria-current="page"] {
+  border-color: rgba(237, 198, 91, 0.45);
+  background: linear-gradient(90deg, rgba(217, 162, 27, 0.96), rgba(237, 198, 91, 0.86));
+  color: var(--forest-950);
+  font-weight: 700;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.14);
+}
+
+.admin-nav .admin-nav__link[aria-current="page"]:hover,
+.admin-nav .admin-nav__link[aria-current="page"]:focus-visible {
+  border-color: rgba(237, 198, 91, 0.72);
+  background: linear-gradient(90deg, #e5ac20, #f2cf6c);
+  color: var(--forest-950);
+}
+
+.admin-nav__icon {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
 }
 
 /* The representative rail is a navigation surface, not a button list. */
@@ -875,8 +1039,7 @@ select {
   font-size: 0.72rem;
 }
 
-.portal-nav::before,
-.admin-nav::before {
+.portal-nav::before {
   display: block;
   padding: 0.4rem 0.8rem 1rem;
   color: var(--soft-gold);
@@ -885,18 +1048,10 @@ select {
   font-weight: 700;
   letter-spacing: 0.13em;
   text-transform: uppercase;
-}
-
-.portal-nav::before {
   content: "Church portal";
 }
 
-.admin-nav::before {
-  content: "Platform administration";
-}
-
-.portal-nav__link,
-.admin-nav__link {
+.portal-nav__link {
   min-height: 44px;
   padding: 0.7rem 0.8rem;
   border-radius: 7px;
@@ -904,21 +1059,25 @@ select {
 }
 
 .portal-nav__link:hover,
-.portal-nav__link:focus-visible,
-.admin-nav__link:hover,
-.admin-nav__link:focus-visible {
+.portal-nav__link:focus-visible {
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
 }
 
-.portal-shell > .admin-content,
-.admin-shell > .admin-content {
+.portal-shell > .admin-content {
   grid-area: content;
   min-width: 0;
   padding: 1.75rem;
   background:
     linear-gradient(rgba(247, 245, 239, 0.82), rgba(247, 245, 239, 0.82)),
     repeating-linear-gradient(0deg, transparent 0 3px, rgba(6, 56, 28, 0.014) 3px 4px);
+}
+
+.admin-shell > .admin-content {
+  grid-area: content;
+  min-width: 0;
+  padding: 1.5rem;
+  background: transparent;
 }
 
 .admin-content > .panel:first-of-type {
@@ -1060,9 +1219,20 @@ select {
     background: rgba(255, 255, 255, 0.98);
   }
 
-  .portal-shell,
-  .admin-shell {
+  .portal-shell {
     grid-template-columns: 190px minmax(0, 1fr);
+  }
+
+  .admin-page .admin-shell {
+    grid-template-columns: 224px minmax(0, 1fr);
+  }
+
+  .admin-nav {
+    margin: 1.25rem 0 1.25rem 1.25rem;
+  }
+
+  .admin-shell > .admin-content {
+    padding: 1.25rem;
   }
 
   .premium-search {
@@ -1071,6 +1241,12 @@ select {
 
   .premium-search__location {
     display: none;
+  }
+}
+
+@media (max-width: 859px) {
+  .admin-shell__header {
+    align-items: flex-start;
   }
 }
 
@@ -1100,7 +1276,7 @@ select {
   }
 
   .portal-shell,
-  .admin-shell {
+  .admin-page .admin-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "banner"
@@ -1109,11 +1285,45 @@ select {
       "content";
   }
 
-  .portal-nav,
-  .admin-nav {
+  .portal-nav {
     display: flex;
     overflow-x: auto;
     padding: 0.75rem;
+  }
+
+  .admin-nav {
+    position: static;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0.9rem 1.15rem 1rem;
+    border: 0;
+    border-bottom: 1px solid rgba(237, 198, 91, 0.22);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .admin-nav__bar {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .admin-nav__eyebrow {
+    padding: 0;
+  }
+
+  .admin-nav__links {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .admin-nav .admin-nav__link {
+    padding: 0.55rem 0.7rem;
+    font-size: 0.84rem;
+  }
+
+  .admin-shell > .admin-content {
+    padding: 1.15rem;
   }
 
   .portal-nav {
@@ -1146,13 +1356,11 @@ select {
     padding-inline: 0.75rem;
   }
 
-  .portal-nav::before,
-  .admin-nav::before {
+  .portal-nav::before {
     display: none;
   }
 
-  .portal-nav__link,
-  .admin-nav__link {
+  .portal-nav__link {
     flex: 0 0 auto;
   }
 
@@ -1230,6 +1438,65 @@ select {
   .portal-shell > .admin-content,
   .admin-shell > .admin-content {
     padding: 1rem;
+  }
+
+  .admin-shell > .nonproduction-banner {
+    padding-inline: 1rem;
+  }
+
+  .admin-nav {
+    padding: 0.75rem 1rem;
+  }
+
+  .admin-nav__current-label {
+    display: block;
+    margin-top: 0.14rem;
+    color: #fff;
+    font-family: var(--font-heading), var(--font-body), sans-serif;
+    font-size: 0.94rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .admin-nav__toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0.5rem 0.85rem;
+    border: 1px solid rgba(237, 198, 91, 0.36);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-family: var(--font-heading), var(--font-body), sans-serif;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+
+  .admin-nav__toggle:hover {
+    border-color: rgba(237, 198, 91, 0.58);
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .admin-nav__links {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .admin-nav__links[data-open="false"] {
+    display: none;
+  }
+
+  .admin-nav .admin-nav__link {
+    padding: 0.6rem 0.78rem;
+    font-size: 0.88rem;
   }
 
   .site-footer__inner,

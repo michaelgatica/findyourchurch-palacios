@@ -2140,8 +2140,8 @@ input[type="checkbox"] {
 
 .admin-nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 
 .portal-nav {
@@ -2151,11 +2151,11 @@ input[type="checkbox"] {
 }
 
 .admin-nav__link {
-  padding: 0.75rem 1rem;
-  border-radius: 999px;
-  background: rgba(11, 74, 36, 0.06);
-  color: var(--deep-green);
-  font-weight: 700;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  font-weight: 600;
 }
 
 .portal-nav__link {
@@ -2313,7 +2313,6 @@ input[type="checkbox"] {
 }
 
 .admin-page .admin-login-card,
-.admin-page .admin-shell,
 .portal-page .portal-shell {
   padding: 1.05rem;
   border-radius: 24px;
@@ -2544,14 +2543,12 @@ input[type="checkbox"] {
   flex-basis: 175px;
 }
 
-.admin-nav,
 .portal-nav,
 .admin-inline-stats,
 .status-filter-row {
   gap: 0.48rem;
 }
 
-.admin-nav__link,
 .portal-nav__link,
 .status-badge {
   min-height: 32px;
@@ -3914,7 +3911,6 @@ input[type="checkbox"] {
   }
 
   .admin-login-card,
-  .admin-shell,
   .portal-shell {
     padding: 1rem;
   }
@@ -3935,7 +3931,6 @@ input[type="checkbox"] {
   }
 
   /* Admin/portal shells get a bit more breathing room */
-  .admin-shell,
   .portal-shell {
     padding: 1.6rem;
   }
