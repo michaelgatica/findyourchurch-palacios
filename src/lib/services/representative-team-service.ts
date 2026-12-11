@@ -1,26 +1,34 @@
-import { safeRevalidatePath } from "@/lib/revalidation";
+import { randomUUID } from "crypto";
+
+import { FieldValue } from "firebase-admin/firestore";
+
+import { buildChurchProfilePath } from "@/lib/config/site";
+import { getFirebaseAdminAuth, getFirebaseAdminFirestore } from "@/lib/firebase/admin";
+import {
+  firestoreCollectionNames,
+  mapChurchDocumentToChurchRecord,
+  stripUndefinedDeep,
+  toIsoString,
+} from "@/lib/firebase/firestore";
+import {
+  safeRevalidatePath,
+  safeRevalidatePublicChurchContent,
+} from "@/lib/revalidation";
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
 import {
   getChurchByIdFromFirebase,
   updateChurchAutoPublishSetting,
 } from "@/lib/repositories/firebase-church-repository";
-import {
-  createOwnershipTransferRequestInFirebase,
-  getOwnershipTransferRequestById,
-  listOwnershipTransferRequests,
-  updateOwnershipTransferRequestInFirebase,
-} from "@/lib/repositories/firebase-ownership-transfer-repository";
+import { getOwnershipTransferRequestById, createOwnershipTransferRequestInFirebase, listOwnershipTransferRequests } from "@/lib/repositories/firebase-ownership-transfer-repository";
 import {
   getActiveEditorForChurch,
-  getPrimaryRepresentativeForChurch,
   getRepresentativeById,
-  getRepresentativeForChurchUser,
   listChurchRepresentativesForChurch,
   updateRepresentativeStatus,
   upsertChurchRepresentative,
 } from "@/lib/repositories/firebase-representative-repository";
 import { getUserByEmail, getUserById } from "@/lib/repositories/firebase-user-repository";
-import { requireRepresentativeChurchAccess, syncRepresentativeUserRole } from "@/lib/services/representative-access-service";
+import { runNotificationBestEffort } from "@/lib/services/notification-delivery";
 import {
   sendEditorInviteNotification,
   sendOwnershipTransferApprovedNotification,
@@ -28,6 +36,39 @@ import {
   sendOwnershipTransferPreviousOwnerNotification,
   sendOwnershipTransferRequestedNotification,
 } from "@/lib/services/notification-service";
+import {
+  requireRepresentativeChurchAccess,
+  syncRepresentativeUserRole,
+} from "@/lib/services/representative-access-service";
+import { ChurchReviewConflictError } from "@/lib/services/review-errors";
+import type {
+  AppUserRecord,
+  ChurchDocument,
+  ChurchRepresentativeRecord,
+  OwnershipTransferRequestRecord,
+} from "@/lib/types/directory";
+
+function normalizeOwnershipTransferSnapshot(
+  record: OwnershipTransferRequestRecord,
+): OwnershipTransferRequestRecord {
+  return {
+    ...record,
+    createdAt: toIsoString(record.createdAt) ?? new Date().toISOString(),
+    updatedAt: toIsoString(record.updatedAt) ?? new Date().toISOString(),
+    approvedAt: toIsoString(record.approvedAt),
+    deniedAt: toIsoString(record.deniedAt),
+  };
+}
+
+function normalizeRepresentativeSnapshot(
+  representative: ChurchRepresentativeRecord,
+): ChurchRepresentativeRecord {
+  return {
+    ...representative,
+    createdAt: toIsoString(representative.createdAt) ?? new Date().toISOString(),
+    updatedAt: toIsoString(representative.updatedAt) ?? new Date().toISOString(),
+  };
+}
 
 export async function getRepresentativeTeamData(churchId: string) {
   const [representatives, transferRequests] = await Promise.all([
@@ -93,10 +134,12 @@ export async function inviteChurchEditor(input: {
     after: editorRepresentative,
     note: "An editor invite was sent from the representative portal.",
   });
-  await sendEditorInviteNotification({
-    church,
-    representative: editorRepresentative,
-  });
+  await runNotificationBestEffort(() =>
+    sendEditorInviteNotification({
+      church,
+      representative: editorRepresentative,
+    }),
+  );
 
   safeRevalidatePath("/portal/team");
   safeRevalidatePath(`/admin/churches/${church.id}/representatives`);
@@ -139,10 +182,12 @@ export async function createOwnershipTransferRequest(input: {
     after: transferRequest,
     note: "Primary ownership transfer requested from the representative portal.",
   });
-  await sendOwnershipTransferRequestedNotification({
-    church,
-    transferRequest,
-  });
+  await runNotificationBestEffort(() =>
+    sendOwnershipTransferRequestedNotification({
+      church,
+      transferRequest,
+    }),
+  );
 
   safeRevalidatePath("/portal/transfer-ownership");
   safeRevalidatePath(`/admin/churches/${church.id}/representatives`);
@@ -154,138 +199,355 @@ export async function approveOwnershipTransferRequest(input: {
   transferRequestId: string;
   adminUserId: string;
 }) {
-  const transferRequest = await getOwnershipTransferRequestById(input.transferRequestId);
+  const firestore = getFirebaseAdminFirestore();
 
-  if (!transferRequest) {
+  if (!firestore) {
+    throw new Error("Firebase Firestore is not configured.");
+  }
+
+  const initialTransferRequest = await getOwnershipTransferRequestById(
+    input.transferRequestId,
+  );
+
+  if (!initialTransferRequest) {
     throw new Error("The ownership transfer request could not be found.");
   }
 
-  const church = await getChurchByIdFromFirebase(transferRequest.churchId);
-  const newOwnerUser = await getUserByEmail(transferRequest.newOwnerEmail);
-  const currentPrimary = await getPrimaryRepresentativeForChurch(transferRequest.churchId);
+  let verifiedRecipientUid: string | null = null;
+  if (initialTransferRequest.status === "pending_review") {
+    const normalizedTargetEmail = initialTransferRequest.newOwnerEmail
+      .trim()
+      .toLowerCase();
+    const candidateUser =
+      (await getUserByEmail(initialTransferRequest.newOwnerEmail)) ??
+      (normalizedTargetEmail !== initialTransferRequest.newOwnerEmail
+        ? await getUserByEmail(normalizedTargetEmail)
+        : null);
 
-  if (!church) {
-    throw new Error("The church linked to this request could not be found.");
+    if (!candidateUser) {
+      throw new Error(
+        "The new owner must sign in or create a verified account with the invited email address before approval.",
+      );
+    }
+
+    const auth = getFirebaseAdminAuth();
+    if (!auth) {
+      throw new Error("Firebase Authentication is not configured.");
+    }
+
+    let authUser;
+    try {
+      authUser = await auth.getUser(candidateUser.firebaseUid);
+    } catch {
+      throw new Error(
+        "The new owner must sign in or create a verified account with the invited email address before approval.",
+      );
+    }
+
+    const normalizedAuthEmail = authUser.email?.trim().toLowerCase();
+    if (!authUser.emailVerified || normalizedAuthEmail !== normalizedTargetEmail) {
+      throw new Error(
+        "The proposed new owner must verify their email address before ownership can be transferred.",
+      );
+    }
+
+    verifiedRecipientUid = candidateUser.firebaseUid;
   }
 
-  if (!newOwnerUser) {
-    throw new Error(
-      "The new owner must sign in or create an account with the invited email address before approval.",
+  const outcome = await firestore.runTransaction(async (transaction) => {
+    const transferRef = firestore
+      .collection(firestoreCollectionNames.ownershipTransferRequests)
+      .doc(input.transferRequestId);
+    const transferSnapshot = await transaction.get(transferRef);
+
+    if (!transferSnapshot.exists) {
+      throw new Error("The ownership transfer request could not be found.");
+    }
+
+    const transferRequest = normalizeOwnershipTransferSnapshot(
+      transferSnapshot.data() as OwnershipTransferRequestRecord,
     );
-  }
 
-  const existingRepresentative =
-    (await getRepresentativeForChurchUser(church.id, newOwnerUser.id)) ??
-    (await listChurchRepresentativesForChurch(church.id)).find(
-      (representative) =>
-        representative.email.toLowerCase() === transferRequest.newOwnerEmail.toLowerCase(),
-    ) ??
-    null;
+    const churchRef = firestore
+      .collection(firestoreCollectionNames.churches)
+      .doc(transferRequest.churchId);
 
-  if (currentPrimary && currentPrimary.id !== transferRequest.currentOwnerRepresentativeId) {
-    await updateRepresentativeStatus(currentPrimary.id, "transferred");
-    if (currentPrimary.userId) {
-      await syncRepresentativeUserRole(currentPrimary.userId);
+    if (transferRequest.status === "approved") {
+      const existingChurchSnapshot = await transaction.get(churchRef);
+      return {
+        alreadyApproved: true as const,
+        transferRequest,
+        church: existingChurchSnapshot.exists
+          ? mapChurchDocumentToChurchRecord(
+              existingChurchSnapshot.data() as ChurchDocument,
+            )
+          : null,
+      };
     }
-  }
 
-  const updatedCurrentOwner = await getRepresentativeById(
-    transferRequest.currentOwnerRepresentativeId,
-  );
+    if (transferRequest.status !== "pending_review") {
+      throw new ChurchReviewConflictError(
+        "Only a pending ownership transfer request can be approved.",
+      );
+    }
 
-  if (updatedCurrentOwner) {
-    await updateRepresentativeStatus(updatedCurrentOwner.id, "transferred");
+    const currentOwnerRepRef = firestore
+      .collection(firestoreCollectionNames.churchRepresentatives)
+      .doc(transferRequest.currentOwnerRepresentativeId);
+
+    const normalizedNewOwnerEmail = transferRequest.newOwnerEmail.trim().toLowerCase();
+    const [
+      churchSnapshot,
+      exactUserSnapshot,
+      lowerUserSnapshot,
+      churchRepsSnapshot,
+      currentOwnerSnapshot,
+    ] = await Promise.all([
+      transaction.get(churchRef),
+      transaction.get(
+        firestore
+          .collection(firestoreCollectionNames.users)
+          .where("email", "==", transferRequest.newOwnerEmail)
+          .limit(1),
+      ),
+      normalizedNewOwnerEmail !== transferRequest.newOwnerEmail
+        ? transaction.get(
+            firestore
+              .collection(firestoreCollectionNames.users)
+              .where("email", "==", normalizedNewOwnerEmail)
+              .limit(1),
+          )
+        : Promise.resolve(null),
+      transaction.get(
+        firestore
+          .collection(firestoreCollectionNames.churchRepresentatives)
+          .where("churchId", "==", transferRequest.churchId),
+      ),
+      transaction.get(currentOwnerRepRef),
+    ]);
+
+    if (!churchSnapshot.exists) {
+      throw new Error("The church linked to this request could not be found.");
+    }
+
+    const userDoc = exactUserSnapshot.docs[0] ?? lowerUserSnapshot?.docs[0] ?? null;
+
+    if (!userDoc || (verifiedRecipientUid && userDoc.id !== verifiedRecipientUid)) {
+      throw new Error(
+        "The new owner must sign in or create a verified account with the invited email address before approval.",
+      );
+    }
+
+    const churchDocument = churchSnapshot.data() as ChurchDocument;
+    const newOwnerUser = {
+      ...(userDoc.data() as AppUserRecord),
+      createdAt:
+        toIsoString(userDoc.data().createdAt) ?? new Date().toISOString(),
+      updatedAt:
+        toIsoString(userDoc.data().updatedAt) ?? new Date().toISOString(),
+    };
+    const churchReps = churchRepsSnapshot.docs.map((doc) =>
+      normalizeRepresentativeSnapshot(doc.data() as ChurchRepresentativeRecord),
+    );
+    const currentPrimary =
+      churchReps.find(
+        (representative) =>
+          representative.permissionRole === "primary_owner" &&
+          representative.status === "active",
+      ) ?? null;
+    const updatedCurrentOwner = currentOwnerSnapshot.exists
+      ? normalizeRepresentativeSnapshot(
+          currentOwnerSnapshot.data() as ChurchRepresentativeRecord,
+        )
+      : null;
+
+    if (
+      !updatedCurrentOwner ||
+      updatedCurrentOwner.churchId !== transferRequest.churchId ||
+      updatedCurrentOwner.permissionRole !== "primary_owner" ||
+      updatedCurrentOwner.status !== "active"
+    ) {
+      throw new ChurchReviewConflictError(
+        "This ownership transfer request is stale because the original requester is no longer the active primary owner.",
+      );
+    }
+
+    if (
+      !currentPrimary ||
+      currentPrimary.id !== updatedCurrentOwner.id ||
+      (churchDocument.primaryRepresentativeId &&
+        churchDocument.primaryRepresentativeId !== updatedCurrentOwner.id)
+    ) {
+      throw new ChurchReviewConflictError(
+        "Ownership changed after this transfer request was submitted. Submit a new request from the current active primary owner.",
+      );
+    }
+
+    if (newOwnerUser.id === updatedCurrentOwner.userId) {
+      throw new ChurchReviewConflictError(
+        "This account is already the active primary owner of this church.",
+      );
+    }
+
+    const existingRepresentative =
+      churchReps.find(
+        (representative) => representative.userId === newOwnerUser.id,
+      ) ??
+      churchReps.find(
+        (representative) =>
+          representative.email.toLowerCase() === normalizedNewOwnerEmail,
+      ) ??
+      null;
+
+    const approvedAt = new Date().toISOString();
+    const displacedUserIds = new Set<string>();
+
+    transaction.set(
+      currentOwnerRepRef,
+      {
+        status: "transferred",
+        updatedAt: approvedAt,
+      },
+      { merge: true },
+    );
     if (updatedCurrentOwner.userId) {
-      await syncRepresentativeUserRole(updatedCurrentOwner.userId);
+      displacedUserIds.add(updatedCurrentOwner.userId);
     }
+
+    const newPrimaryRepresentative: ChurchRepresentativeRecord = {
+      id: existingRepresentative?.id ?? randomUUID(),
+      churchId: churchDocument.id,
+      userId: newOwnerUser.id,
+      name: newOwnerUser.name || transferRequest.newOwnerName,
+      email: newOwnerUser.email,
+      phone: newOwnerUser.phone ?? transferRequest.newOwnerPhone,
+      roleTitle: transferRequest.newOwnerRoleTitle,
+      permissionRole: "primary_owner",
+      status: "active",
+      createdAt: existingRepresentative?.createdAt ?? approvedAt,
+      updatedAt: approvedAt,
+    };
+
+    transaction.set(
+      firestore
+        .collection(firestoreCollectionNames.churchRepresentatives)
+        .doc(newPrimaryRepresentative.id),
+      stripUndefinedDeep(newPrimaryRepresentative),
+      { merge: true },
+    );
+
+    const updatedChurchDocument: ChurchDocument = {
+      ...churchDocument,
+      primaryRepresentativeId: newPrimaryRepresentative.id,
+      updatedAt: approvedAt,
+    };
+
+    transaction.set(churchRef, stripUndefinedDeep(updatedChurchDocument), {
+      merge: true,
+    });
+    transaction.set(
+      transferRef,
+      {
+        ...stripUndefinedDeep({
+          status: "approved",
+          approvedAt,
+          reviewedBy: input.adminUserId,
+          updatedAt: approvedAt,
+        }),
+        adminMessage: FieldValue.delete(),
+      },
+      { merge: true },
+    );
+
+    return {
+      alreadyApproved: false as const,
+      transferRequest,
+      updatedChurch: mapChurchDocumentToChurchRecord(updatedChurchDocument),
+      newPrimaryRepresentative,
+      newOwnerUser,
+      updatedCurrentOwner,
+      displacedUserIds: [...displacedUserIds],
+      approvedAt,
+    };
+  });
+
+  if (outcome.alreadyApproved) {
+    safeRevalidatePath("/portal/team");
+    safeRevalidatePath("/portal/transfer-ownership");
+    safeRevalidatePath(
+      `/admin/churches/${outcome.transferRequest.churchId}/representatives`,
+    );
+    if (outcome.church) {
+      safeRevalidatePublicChurchContent([buildChurchProfilePath(outcome.church)]);
+    }
+    return;
   }
 
-  const newPrimaryRepresentative = await upsertChurchRepresentative({
-    id: existingRepresentative?.id,
-    churchId: church.id,
-    userId: newOwnerUser.id,
-    name: newOwnerUser.name || transferRequest.newOwnerName,
-    email: newOwnerUser.email,
-    phone: newOwnerUser.phone ?? transferRequest.newOwnerPhone,
-    roleTitle: transferRequest.newOwnerRoleTitle,
-    permissionRole: "primary_owner",
-    status: "active",
-  });
-  await updateChurchAutoPublishSetting(church.id, church.autoPublishUpdates ?? false);
-  const updatedChurch = await import("@/lib/repositories/firebase-church-repository").then(
-    async ({ getChurchDocumentByIdFromFirebase, saveChurchDocumentToFirebase }) => {
-      const churchDocument = await getChurchDocumentByIdFromFirebase(church.id);
+  safeRevalidatePath("/portal/team");
+  safeRevalidatePath("/portal/transfer-ownership");
+  safeRevalidatePath(`/admin/churches/${outcome.updatedChurch.id}/representatives`);
+  safeRevalidatePublicChurchContent([buildChurchProfilePath(outcome.updatedChurch)]);
 
-      if (!churchDocument) {
-        throw new Error("The church linked to this request could not be found.");
-      }
+  for (const displacedUserId of outcome.displacedUserIds) {
+    if (displacedUserId !== outcome.newOwnerUser.id) {
+      await syncRepresentativeUserRole(displacedUserId);
+    }
+  }
+  await syncRepresentativeUserRole(outcome.newOwnerUser.id);
 
-      churchDocument.primaryRepresentativeId = newPrimaryRepresentative.id;
-      churchDocument.updatedAt = new Date().toISOString();
-
-      return saveChurchDocumentToFirebase(churchDocument);
-    },
-  );
-
-  const approvedAt = new Date().toISOString();
-
-  await updateOwnershipTransferRequestInFirebase(transferRequest.id, {
-    status: "approved",
-    approvedAt,
-    reviewedBy: input.adminUserId,
-    adminMessage: undefined,
-  });
   await createAuditLogInFirebase({
     entityType: "ownershipTransferRequest",
-    entityId: transferRequest.id,
+    entityId: outcome.transferRequest.id,
     action: "ownership_transfer_approved",
     actorId: input.adminUserId,
     actorType: "admin",
-    before: transferRequest,
+    before: outcome.transferRequest,
     after: {
       status: "approved",
-      approvedAt,
-      representativeId: newPrimaryRepresentative.id,
+      approvedAt: outcome.approvedAt,
+      representativeId: outcome.newPrimaryRepresentative.id,
     },
     note: "Primary ownership transfer approved.",
   });
   await createAuditLogInFirebase({
     entityType: "churchRepresentative",
-    entityId: newPrimaryRepresentative.id,
+    entityId: outcome.newPrimaryRepresentative.id,
     action: "representative_assigned",
     actorId: input.adminUserId,
     actorType: "admin",
-    after: newPrimaryRepresentative,
+    after: outcome.newPrimaryRepresentative,
     note: "Primary ownership assigned from approved transfer request.",
   });
-  await syncRepresentativeUserRole(newOwnerUser.id);
-  await sendOwnershipTransferApprovedNotification({
-    church: updatedChurch,
-    transferRequest: {
-      ...transferRequest,
-      status: "approved",
-      approvedAt,
-    },
-  });
-  if (
-    updatedCurrentOwner?.email &&
-    updatedCurrentOwner.email.toLowerCase() !== transferRequest.newOwnerEmail.toLowerCase()
-  ) {
-    await sendOwnershipTransferPreviousOwnerNotification({
-      church: updatedChurch,
-      previousOwnerEmail: updatedCurrentOwner.email,
-      previousOwnerName: updatedCurrentOwner.name,
-      transferRequest: {
-        ...transferRequest,
-        status: "approved",
-        approvedAt,
-      },
-    });
-  }
 
-  safeRevalidatePath("/portal/team");
-  safeRevalidatePath("/portal/transfer-ownership");
-  safeRevalidatePath(`/admin/churches/${church.id}/representatives`);
+  await runNotificationBestEffort(() =>
+    sendOwnershipTransferApprovedNotification({
+      church: outcome.updatedChurch,
+      transferRequest: {
+        ...outcome.transferRequest,
+        status: "approved",
+        approvedAt: outcome.approvedAt,
+      },
+    }),
+  );
+
+  if (
+    outcome.updatedCurrentOwner?.email &&
+    outcome.updatedCurrentOwner.email.toLowerCase() !==
+      outcome.transferRequest.newOwnerEmail.toLowerCase()
+  ) {
+    await runNotificationBestEffort(() =>
+      sendOwnershipTransferPreviousOwnerNotification({
+        church: outcome.updatedChurch,
+        previousOwnerEmail: outcome.updatedCurrentOwner!.email,
+        previousOwnerName: outcome.updatedCurrentOwner!.name,
+        transferRequest: {
+          ...outcome.transferRequest,
+          status: "approved",
+          approvedAt: outcome.approvedAt,
+        },
+      }),
+    );
+  }
 }
 
 export async function denyOwnershipTransferRequest(input: {
@@ -293,55 +555,117 @@ export async function denyOwnershipTransferRequest(input: {
   adminUserId: string;
   adminMessage: string;
 }) {
-  const transferRequest = await getOwnershipTransferRequestById(input.transferRequestId);
+  const firestore = getFirebaseAdminFirestore();
 
-  if (!transferRequest) {
-    throw new Error("The ownership transfer request could not be found.");
+  if (!firestore) {
+    throw new Error("Firebase Firestore is not configured.");
   }
 
-  const church = await getChurchByIdFromFirebase(transferRequest.churchId);
   const trimmedMessage = input.adminMessage.trim();
-
-  if (!church) {
-    throw new Error("The church linked to this request could not be found.");
-  }
 
   if (!trimmedMessage) {
     throw new Error("Please enter a message before denying this transfer request.");
   }
 
-  const deniedAt = new Date().toISOString();
-  const requesterProfile = await getUserById(transferRequest.requestedByUserId);
+  const outcome = await firestore.runTransaction(async (transaction) => {
+    const transferRef = firestore
+      .collection(firestoreCollectionNames.ownershipTransferRequests)
+      .doc(input.transferRequestId);
+    const transferSnapshot = await transaction.get(transferRef);
 
-  await updateOwnershipTransferRequestInFirebase(transferRequest.id, {
-    status: "denied",
-    deniedAt,
-    reviewedBy: input.adminUserId,
-    adminMessage: trimmedMessage,
+    if (!transferSnapshot.exists) {
+      throw new Error("The ownership transfer request could not be found.");
+    }
+
+    const transferRequest = normalizeOwnershipTransferSnapshot(
+      transferSnapshot.data() as OwnershipTransferRequestRecord,
+    );
+
+    if (transferRequest.status === "denied") {
+      return {
+        alreadyDenied: true as const,
+        transferRequest,
+      };
+    }
+
+    if (transferRequest.status !== "pending_review") {
+      throw new ChurchReviewConflictError(
+        "Only a pending ownership transfer request can be denied.",
+      );
+    }
+
+    const churchSnapshot = await transaction.get(
+      firestore
+        .collection(firestoreCollectionNames.churches)
+        .doc(transferRequest.churchId),
+    );
+
+    if (!churchSnapshot.exists) {
+      throw new Error("The church linked to this request could not be found.");
+    }
+
+    const deniedAt = new Date().toISOString();
+
+    transaction.set(
+      transferRef,
+      stripUndefinedDeep({
+        status: "denied",
+        deniedAt,
+        reviewedBy: input.adminUserId,
+        adminMessage: trimmedMessage,
+        updatedAt: deniedAt,
+      }),
+      { merge: true },
+    );
+
+    return {
+      alreadyDenied: false as const,
+      transferRequest,
+      church: mapChurchDocumentToChurchRecord(
+        churchSnapshot.data() as ChurchDocument,
+      ),
+      deniedAt,
+    };
   });
+
+  if (outcome.alreadyDenied) {
+    safeRevalidatePath("/portal/transfer-ownership");
+    safeRevalidatePath(
+      `/admin/churches/${outcome.transferRequest.churchId}/representatives`,
+    );
+    return;
+  }
+
+  safeRevalidatePath("/portal/transfer-ownership");
+  safeRevalidatePath(`/admin/churches/${outcome.church.id}/representatives`);
+
+  const requesterProfile = await getUserById(
+    outcome.transferRequest.requestedByUserId,
+  );
+
   await createAuditLogInFirebase({
     entityType: "ownershipTransferRequest",
-    entityId: transferRequest.id,
+    entityId: outcome.transferRequest.id,
     action: "ownership_transfer_denied",
     actorId: input.adminUserId,
     actorType: "admin",
-    before: transferRequest,
+    before: outcome.transferRequest,
     after: {
       status: "denied",
-      deniedAt,
+      deniedAt: outcome.deniedAt,
       adminMessage: trimmedMessage,
     },
     note: trimmedMessage,
   });
-  await sendOwnershipTransferDeniedNotification({
-    church,
-    transferRequest,
-    recipientEmail: requesterProfile?.email ?? transferRequest.newOwnerEmail,
-    adminMessage: trimmedMessage,
-  });
-
-  safeRevalidatePath("/portal/transfer-ownership");
-  safeRevalidatePath(`/admin/churches/${church.id}/representatives`);
+  await runNotificationBestEffort(() =>
+    sendOwnershipTransferDeniedNotification({
+      church: outcome.church,
+      transferRequest: outcome.transferRequest,
+      recipientEmail:
+        requesterProfile?.email ?? outcome.transferRequest.newOwnerEmail,
+      adminMessage: trimmedMessage,
+    }),
+  );
 }
 
 export async function suspendRepresentativeAccess(input: {

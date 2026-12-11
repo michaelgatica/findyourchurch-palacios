@@ -2,7 +2,6 @@ import { DirectoryBrowser } from "@/components/directory-browser";
 import { buildDirectoryFilterOptions } from "@/lib/church-utils";
 import { buildLaunchPageTitle, createPageMetadata, siteConfig } from "@/lib/config/site";
 import { getPublishedChurches } from "@/lib/repositories/church-repository";
-import { resolveChurchesForDirectoryMap } from "@/lib/services/church-map-service";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +19,6 @@ export default async function ChurchesPage({
   const resolvedSearchParams = await searchParams;
   const churches = await getPublishedChurches();
   const filterOptions = buildDirectoryFilterOptions(churches);
-  const churchesWithMapCoordinates = await resolveChurchesForDirectoryMap(churches);
 
   return (
     <section className="shell page-section">
@@ -31,7 +29,7 @@ export default async function ChurchesPage({
       </div>
 
       <DirectoryBrowser
-        churches={churchesWithMapCoordinates}
+        churches={churches}
         filterOptions={filterOptions}
         initialKeyword={resolvedSearchParams.keyword ?? ""}
       />

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { ChurchCard } from "@/components/church-card";
 import { siteConfig } from "@/lib/config/site";
@@ -14,8 +14,8 @@ import {
 } from "@/lib/church-utils";
 import {
   emptyDirectoryFilters,
-  type ChurchRecord,
   type DirectoryFilters,
+  type PublicChurchRecord,
 } from "@/lib/types/directory";
 
 const DirectoryMap = dynamic(
@@ -23,7 +23,12 @@ const DirectoryMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="directory-map__loading directory-map__loading--shimmer" aria-busy="true" aria-label="Loading church map" role="status" />
+      <div
+        className="directory-map__loading directory-map__loading--shimmer"
+        aria-busy="true"
+        aria-label="Loading church map"
+        role="status"
+      />
     ),
   },
 );
@@ -31,7 +36,7 @@ const DirectoryMap = dynamic(
 const radiusOptions = [5, 10, 25, 50];
 
 interface DirectoryBrowserProps {
-  churches: ChurchRecord[];
+  churches: PublicChurchRecord[];
   initialKeyword?: string;
   filterOptions: {
     denominations: string[];
@@ -41,7 +46,11 @@ interface DirectoryBrowserProps {
 
 type LocationSearchStatus = "idle" | "searching" | "locating";
 
-export function DirectoryBrowser({ churches, filterOptions, initialKeyword = "" }: DirectoryBrowserProps) {
+export function DirectoryBrowser({
+  churches,
+  filterOptions,
+  initialKeyword = "",
+}: DirectoryBrowserProps) {
   const [filters, setFilters] = useState<DirectoryFilters>({
     ...emptyDirectoryFilters,
     keyword: initialKeyword,
@@ -52,7 +61,109 @@ export function DirectoryBrowser({ churches, filterOptions, initialKeyword = "" 
   const [locationStatus, setLocationStatus] = useState<LocationSearchStatus>("idle");
   const [locationMessage, setLocationMessage] = useState("");
   const [selectedChurchId, setSelectedChurchId] = useState<string | null>(null);
-  const keywordFilteredChurches = filterChurches(churches, {
+  const [asyncCoordinatesByChurchId, setAsyncCoordinatesByChurchId] = useState<
+    Record<string, GeoPoint>
+  >({});
+
+  const hasChurchesMissingCoordinates = useMemo(
+    () => churches.some((church) => !getChurchCoordinates(church)),
+    [churches],
+  );
+
+  useEffect(() => {
+    if (!hasChurchesMissingCoordinates) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function loadMapCoordinates() {
+      let nextCursor: string | null = null;
+      const seenCursors = new Set<string>();
+      const maxContinuationRequests = 6;
+
+      try {
+        for (let round = 0; round < maxContinuationRequests; round += 1) {
+          const endpoint = nextCursor
+            ? `/api/churches/map-coordinates?cursor=${encodeURIComponent(nextCursor)}`
+            : "/api/churches/map-coordinates";
+          const response = await fetch(endpoint, {
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          if (!response.ok) {
+            return;
+          }
+          const payload = (await response.json()) as {
+            coordinates?: Array<{ id: string; latitude: number; longitude: number }>;
+            complete?: boolean;
+            pendingCount?: number;
+            nextCursor?: string | null;
+          };
+          if (Array.isArray(payload.coordinates) && payload.coordinates.length > 0) {
+            setAsyncCoordinatesByChurchId((current) => {
+              const merged = { ...current };
+              for (const entry of payload.coordinates ?? []) {
+                if (
+                  typeof entry.id === "string" &&
+                  typeof entry.latitude === "number" &&
+                  typeof entry.longitude === "number"
+                ) {
+                  merged[entry.id] = {
+                    latitude: entry.latitude,
+                    longitude: entry.longitude,
+                  };
+                }
+              }
+              return merged;
+            });
+          }
+
+          if (
+            payload.complete !== false ||
+            !payload.nextCursor ||
+            seenCursors.has(payload.nextCursor)
+          ) {
+            return;
+          }
+
+          seenCursors.add(payload.nextCursor);
+          nextCursor = payload.nextCursor;
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+      }
+    }
+
+    void loadMapCoordinates();
+    return () => controller.abort();
+  }, [hasChurchesMissingCoordinates]);
+
+  const enrichedChurches = useMemo(
+    () =>
+      churches.map((church) => {
+        if (getChurchCoordinates(church)) {
+          return church;
+        }
+        const resolved = asyncCoordinatesByChurchId[church.id];
+        if (!resolved) {
+          return church;
+        }
+        return {
+          ...church,
+          address: {
+            ...church.address,
+            latitude: resolved.latitude,
+            longitude: resolved.longitude,
+          },
+        };
+      }),
+    [asyncCoordinatesByChurchId, churches],
+  );
+
+  const keywordFilteredChurches = filterChurches(enrichedChurches, {
     ...filters,
     keyword: filters.keyword,
   });
@@ -102,7 +213,7 @@ export function DirectoryBrowser({ churches, filterOptions, initialKeyword = "" 
 
   const visibleChurchRecords = visibleChurches.map((entry) => entry.church);
   const mapChurches = visibleChurchRecords.filter((church) => Boolean(getChurchCoordinates(church)));
-  const hasPublishedChurches = churches.length > 0;
+  const hasPublishedChurches = enrichedChurches.length > 0;
 
   useEffect(() => {
     if (selectedChurchId && !visibleChurchRecords.some((church) => church.id === selectedChurchId)) {

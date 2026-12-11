@@ -4,6 +4,8 @@ import { getFirebaseAdminFirestore } from "@/lib/firebase/admin";
 import { firestoreCollectionNames, stripUndefinedDeep } from "@/lib/firebase/firestore";
 import {
   createRegistrationSearchPrefixes,
+  getRegistrantSelfServicePermissions,
+  hashRegistrationSecret,
   normalizeRegistrationSearchText,
 } from "@/lib/registration-utils";
 import type {
@@ -628,6 +630,10 @@ export async function updateRegistrationStatusAtomically(input: {
   nextStatus: RegistrationStatus;
   actorUserId: string;
   now?: string;
+  selfServiceGuard?: {
+    action: "cancel";
+    nowMs?: number;
+  };
 }) {
   const firestore = getFirestoreOrThrow();
   const now = input.now ?? new Date().toISOString();
@@ -640,12 +646,23 @@ export async function updateRegistrationStatusAtomically(input: {
   const configurationReference = firestore
     .collection(firestoreCollectionNames.eventRegistrationConfigurations)
     .doc(input.eventId);
+  const eventReference = firestore
+    .collection(firestoreCollectionNames.events)
+    .doc(input.eventId);
 
   return firestore.runTransaction(async (transaction) => {
-    const [registrationSnapshot, counterSnapshot, configurationSnapshot] = await Promise.all([
+    const [
+      registrationSnapshot,
+      counterSnapshot,
+      configurationSnapshot,
+      eventSnapshot,
+    ] = await Promise.all([
       transaction.get(registrationReference),
       transaction.get(counterReference),
       transaction.get(configurationReference),
+      input.selfServiceGuard
+        ? transaction.get(eventReference)
+        : Promise.resolve(null),
     ]);
     if (!registrationSnapshot.exists) {
       throw new Error("The registration could not be found.");
@@ -660,6 +677,28 @@ export async function updateRegistrationStatusAtomically(input: {
       ? (counterSnapshot.data() as RegistrationCounterRecord)
       : emptyCounters(input.eventId, input.churchId, now);
     const configuration = configurationSnapshot.data() as EventRegistrationConfigurationRecord | undefined;
+
+    if (input.selfServiceGuard) {
+      const event = eventSnapshot?.exists
+        ? (eventSnapshot.data() as EventRecord)
+        : null;
+      if (!event || !configuration) {
+        throw new Error("This registration cannot be cancelled online.");
+      }
+
+      const permissions = getRegistrantSelfServicePermissions({
+        event,
+        configuration,
+        registration,
+        now: input.selfServiceGuard.nowMs ?? Date.parse(now),
+      });
+      if (!permissions.canCancel) {
+        throw new Error(
+          permissions.blockedReason ??
+            "This registration cannot be cancelled online.",
+        );
+      }
+    }
     if (input.nextStatus === "waitlisted") {
       if (!configuration?.waitlistEnabled) {
         throw new Error("The waitlist is not enabled for this event.");
@@ -723,6 +762,10 @@ export async function updateRegistrationAnswersAtomically(input: {
   attendeeCount: number;
   actorUserId?: string | null;
   now?: string;
+  selfServiceGuard?: {
+    action: "edit";
+    nowMs?: number;
+  };
 }) {
   const firestore = getFirestoreOrThrow();
   const now = input.now ?? new Date().toISOString();
@@ -743,10 +786,17 @@ export async function updateRegistrationAnswersAtomically(input: {
     const counterReference = firestore
       .collection(firestoreCollectionNames.eventRegistrationCounters)
       .doc(registration.eventId);
-    const [configurationSnapshot, counterSnapshot] = await Promise.all([
-      transaction.get(configurationReference),
-      transaction.get(counterReference),
-    ]);
+    const eventReference = firestore
+      .collection(firestoreCollectionNames.events)
+      .doc(registration.eventId);
+    const [configurationSnapshot, counterSnapshot, eventSnapshot] =
+      await Promise.all([
+        transaction.get(configurationReference),
+        transaction.get(counterReference),
+        input.selfServiceGuard
+          ? transaction.get(eventReference)
+          : Promise.resolve(null),
+      ]);
     const configuration = configurationSnapshot.data() as EventRegistrationConfigurationRecord | undefined;
     const counters = counterSnapshot.exists
       ? (counterSnapshot.data() as RegistrationCounterRecord)
@@ -754,6 +804,27 @@ export async function updateRegistrationAnswersAtomically(input: {
 
     if (!configuration) {
       throw new Error("Registration settings could not be found.");
+    }
+
+    if (input.selfServiceGuard) {
+      const event = eventSnapshot?.exists
+        ? (eventSnapshot.data() as EventRecord)
+        : null;
+      if (!event) {
+        throw new Error("The event could not be found.");
+      }
+
+      const permissions = getRegistrantSelfServicePermissions({
+        event,
+        configuration,
+        registration,
+        now: input.selfServiceGuard.nowMs ?? Date.parse(now),
+      });
+      if (!permissions.canEdit) {
+        throw new Error(
+          permissions.blockedReason ?? "This registration cannot be edited.",
+        );
+      }
     }
 
     const attendeeDifference = input.attendeeCount - registration.attendeeCount;

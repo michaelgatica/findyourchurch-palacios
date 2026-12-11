@@ -1,3 +1,10 @@
+import { getFirebaseAdminFirestore } from "@/lib/firebase/admin";
+import {
+  firestoreCollectionNames,
+  mapChurchDocumentToChurchRecord,
+  stripUndefinedDeep,
+  toIsoString,
+} from "@/lib/firebase/firestore";
 import { safeRevalidatePath } from "@/lib/revalidation";
 import { createAuditLogInFirebase, listAuditLogsForEntity } from "@/lib/repositories/firebase-audit-log-repository";
 import { getChurchByIdFromFirebase } from "@/lib/repositories/firebase-church-repository";
@@ -21,6 +28,13 @@ import {
   sendRepresentativeUpdateDeniedNotification,
   sendRepresentativeUpdateMessageNotification,
 } from "@/lib/services/notification-service";
+import { ChurchReviewConflictError } from "@/lib/services/review-errors";
+import type {
+  AppUserRecord,
+  ChurchDocument,
+  ChurchRecord,
+  ChurchUpdateRequestRecord,
+} from "@/lib/types/directory";
 
 function sortByCreatedAtDescending<T extends { createdAt: string }>(records: T[]) {
   return [...records].sort((leftRecord, rightRecord) =>
@@ -189,72 +203,206 @@ export async function approveUpdateRequest(input: {
   });
 }
 
-export async function denyUpdateRequest(input: {
-  updateRequestId: string;
-  adminUserId: string;
-  adminMessage: string;
-}) {
-  const updateRequest = await getChurchUpdateRequestById(input.updateRequestId);
+export interface UpdateDecisionTransactionClient {
+  getUpdateRequest(updateRequestId: string): Promise<ChurchUpdateRequestRecord | null>;
+  getChurch(churchId: string): Promise<ChurchRecord | null>;
+  getUser(userId: string): Promise<Pick<AppUserRecord, "id" | "email"> | null>;
+  updateUpdateRequest(
+    updateRequestId: string,
+    changes: Partial<ChurchUpdateRequestRecord>,
+  ): void | Promise<void>;
+}
 
-  if (!updateRequest) {
-    throw new Error("The church update request could not be found.");
-  }
-
-  const church = await getChurchByIdFromFirebase(updateRequest.churchId);
-  const submittedByUser = await getUserById(updateRequest.submittedByUserId);
+export async function executeUpdateDecisionTransaction(
+  client: UpdateDecisionTransactionClient,
+  input: {
+    updateRequestId: string;
+    adminUserId: string;
+    targetStatus: "denied" | "changes_requested";
+    adminMessage: string;
+    now?: string;
+  },
+) {
   const trimmedMessage = input.adminMessage.trim();
-
-  if (!church || !submittedByUser?.email) {
-    throw new Error("The church update request is missing linked review data.");
-  }
 
   if (!trimmedMessage) {
     throw createRequiredMessageError();
   }
 
-  const deniedAt = new Date().toISOString();
+  const updateRequest = await client.getUpdateRequest(input.updateRequestId);
 
-  await updateChurchUpdateRequestInFirebase(updateRequest.id, {
-    status: "denied",
-    deniedAt,
-    reviewedBy: input.adminUserId,
-    adminMessage: trimmedMessage,
+  if (!updateRequest) {
+    throw new Error("The church update request could not be found.");
+  }
+
+  const [church, submittedByUser] = await Promise.all([
+    client.getChurch(updateRequest.churchId),
+    client.getUser(updateRequest.submittedByUserId),
+  ]);
+
+  if (!church || !submittedByUser?.email) {
+    throw new Error("The church update request is missing linked review data.");
+  }
+
+  if (updateRequest.status === input.targetStatus) {
+    return {
+      alreadyDecided: true as const,
+      updateRequest,
+      church,
+      submittedByEmail: submittedByUser.email,
+      trimmedMessage,
+    };
+  }
+
+  if (updateRequest.status !== "pending_review") {
+    throw new ChurchReviewConflictError(
+      "Only a pending church update request can be reviewed.",
+    );
+  }
+
+  const decidedAt = input.now ?? new Date().toISOString();
+  const changes: Partial<ChurchUpdateRequestRecord> =
+    input.targetStatus === "denied"
+      ? {
+          status: "denied",
+          deniedAt: decidedAt,
+          reviewedBy: input.adminUserId,
+          adminMessage: trimmedMessage,
+          updatedAt: decidedAt,
+        }
+      : {
+          status: "changes_requested",
+          requestedChangesAt: decidedAt,
+          reviewedBy: input.adminUserId,
+          adminMessage: trimmedMessage,
+          updatedAt: decidedAt,
+        };
+
+  await client.updateUpdateRequest(updateRequest.id, changes);
+
+  return {
+    alreadyDecided: false as const,
+    updateRequest,
+    church,
+    submittedByEmail: submittedByUser.email,
+    trimmedMessage,
+    decidedAt,
+  };
+}
+
+async function runUpdateDecisionInFirestoreTransaction(input: {
+  updateRequestId: string;
+  adminUserId: string;
+  targetStatus: "denied" | "changes_requested";
+  adminMessage: string;
+}) {
+  const firestore = getFirebaseAdminFirestore();
+
+  if (!firestore) {
+    throw new Error("Firebase Firestore is not configured.");
+  }
+
+  return firestore.runTransaction(async (transaction) => {
+    const client: UpdateDecisionTransactionClient = {
+      async getUpdateRequest(updateRequestId) {
+        const snapshot = await transaction.get(
+          firestore
+            .collection(firestoreCollectionNames.churchUpdateRequests)
+            .doc(updateRequestId),
+        );
+        if (!snapshot.exists) {
+          return null;
+        }
+        const record = snapshot.data() as ChurchUpdateRequestRecord;
+        return {
+          ...record,
+          createdAt: toIsoString(record.createdAt) ?? new Date().toISOString(),
+          updatedAt: toIsoString(record.updatedAt) ?? new Date().toISOString(),
+          approvedAt: toIsoString(record.approvedAt),
+          deniedAt: toIsoString(record.deniedAt),
+          requestedChangesAt: toIsoString(record.requestedChangesAt),
+        };
+      },
+      async getChurch(churchId) {
+        const snapshot = await transaction.get(
+          firestore.collection(firestoreCollectionNames.churches).doc(churchId),
+        );
+        return snapshot.exists
+          ? mapChurchDocumentToChurchRecord(snapshot.data() as ChurchDocument)
+          : null;
+      },
+      async getUser(userId) {
+        const snapshot = await transaction.get(
+          firestore.collection(firestoreCollectionNames.users).doc(userId),
+        );
+        return snapshot.exists
+          ? (snapshot.data() as Pick<AppUserRecord, "id" | "email">)
+          : null;
+      },
+      updateUpdateRequest(updateRequestId, changes) {
+        transaction.set(
+          firestore
+            .collection(firestoreCollectionNames.churchUpdateRequests)
+            .doc(updateRequestId),
+          stripUndefinedDeep(changes),
+          { merge: true },
+        );
+      },
+    };
+
+    return executeUpdateDecisionTransaction(client, input);
   });
+}
+
+export async function denyUpdateRequest(input: {
+  updateRequestId: string;
+  adminUserId: string;
+  adminMessage: string;
+}) {
+  const outcome = await runUpdateDecisionInFirestoreTransaction({
+    ...input,
+    targetStatus: "denied",
+  });
+
+  safeRevalidatePath("/admin");
+  safeRevalidatePath("/admin/updates");
+  safeRevalidatePath(`/admin/updates/${outcome.updateRequest.id}`);
+  safeRevalidatePath("/portal/updates");
+
+  if (outcome.alreadyDecided) {
+    return;
+  }
+
   await createMessageInFirebase({
-    updateRequestId: updateRequest.id,
-    churchId: church.id,
+    updateRequestId: outcome.updateRequest.id,
+    churchId: outcome.church.id,
     senderId: input.adminUserId,
     senderType: "admin",
-    messageBody: trimmedMessage,
+    messageBody: outcome.trimmedMessage,
     isInternal: false,
   });
   await createAuditLogInFirebase({
     entityType: "churchUpdateRequest",
-    entityId: updateRequest.id,
+    entityId: outcome.updateRequest.id,
     action: "admin_denied_update",
     actorId: input.adminUserId,
     actorType: "admin",
-    before: updateRequest,
+    before: outcome.updateRequest,
     after: {
       status: "denied",
-      deniedAt,
-      adminMessage: trimmedMessage,
+      deniedAt: outcome.decidedAt,
+      adminMessage: outcome.trimmedMessage,
     },
-    note: trimmedMessage,
+    note: outcome.trimmedMessage,
   });
   await runNotificationBestEffort(() =>
     sendRepresentativeUpdateDeniedNotification({
-      church,
-      updateRequest,
-      representativeEmail: submittedByUser.email,
-      adminMessage: trimmedMessage,
+      church: outcome.church,
+      updateRequest: outcome.updateRequest,
+      representativeEmail: outcome.submittedByEmail,
+      adminMessage: outcome.trimmedMessage,
     }),
   );
-
-  safeRevalidatePath("/admin");
-  safeRevalidatePath("/admin/updates");
-  safeRevalidatePath(`/admin/updates/${updateRequest.id}`);
-  safeRevalidatePath("/portal/updates");
 }
 
 export async function requestUpdateChanges(input: {
@@ -262,65 +410,48 @@ export async function requestUpdateChanges(input: {
   adminUserId: string;
   adminMessage: string;
 }) {
-  const updateRequest = await getChurchUpdateRequestById(input.updateRequestId);
-
-  if (!updateRequest) {
-    throw new Error("The church update request could not be found.");
-  }
-
-  const church = await getChurchByIdFromFirebase(updateRequest.churchId);
-  const submittedByUser = await getUserById(updateRequest.submittedByUserId);
-  const trimmedMessage = input.adminMessage.trim();
-
-  if (!church || !submittedByUser?.email) {
-    throw new Error("The church update request is missing linked review data.");
-  }
-
-  if (!trimmedMessage) {
-    throw createRequiredMessageError();
-  }
-
-  const requestedChangesAt = new Date().toISOString();
-
-  await updateChurchUpdateRequestInFirebase(updateRequest.id, {
-    status: "changes_requested",
-    requestedChangesAt,
-    reviewedBy: input.adminUserId,
-    adminMessage: trimmedMessage,
+  const outcome = await runUpdateDecisionInFirestoreTransaction({
+    ...input,
+    targetStatus: "changes_requested",
   });
+
+  safeRevalidatePath("/admin");
+  safeRevalidatePath("/admin/updates");
+  safeRevalidatePath(`/admin/updates/${outcome.updateRequest.id}`);
+  safeRevalidatePath("/portal/updates");
+
+  if (outcome.alreadyDecided) {
+    return;
+  }
+
   await createMessageInFirebase({
-    updateRequestId: updateRequest.id,
-    churchId: church.id,
+    updateRequestId: outcome.updateRequest.id,
+    churchId: outcome.church.id,
     senderId: input.adminUserId,
     senderType: "admin",
-    messageBody: trimmedMessage,
+    messageBody: outcome.trimmedMessage,
     isInternal: false,
   });
   await createAuditLogInFirebase({
     entityType: "churchUpdateRequest",
-    entityId: updateRequest.id,
+    entityId: outcome.updateRequest.id,
     action: "admin_requested_update_changes",
     actorId: input.adminUserId,
     actorType: "admin",
-    before: updateRequest,
+    before: outcome.updateRequest,
     after: {
       status: "changes_requested",
-      requestedChangesAt,
-      adminMessage: trimmedMessage,
+      requestedChangesAt: outcome.decidedAt,
+      adminMessage: outcome.trimmedMessage,
     },
-    note: trimmedMessage,
+    note: outcome.trimmedMessage,
   });
   await runNotificationBestEffort(() =>
     sendRepresentativeUpdateChangesRequestedNotification({
-      church,
-      updateRequest,
-      representativeEmail: submittedByUser.email,
-      adminMessage: trimmedMessage,
+      church: outcome.church,
+      updateRequest: outcome.updateRequest,
+      representativeEmail: outcome.submittedByEmail,
+      adminMessage: outcome.trimmedMessage,
     }),
   );
-
-  safeRevalidatePath("/admin");
-  safeRevalidatePath("/admin/updates");
-  safeRevalidatePath(`/admin/updates/${updateRequest.id}`);
-  safeRevalidatePath("/portal/updates");
 }

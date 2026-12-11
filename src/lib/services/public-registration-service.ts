@@ -4,10 +4,13 @@ import {
   createConfirmationNumber,
   createRegistrationAccessToken,
   createRegistrationSearchPrefixes,
+  getRegistrantSelfServicePermissions,
   hashRegistrationSecret,
   normalizeRegistrationSearchText,
   verifyRegistrationChallenge,
 } from "@/lib/registration-utils";
+
+export { getRegistrantSelfServicePermissions };
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
 import {
   createRegistrationAtomically,
@@ -26,6 +29,7 @@ import {
   getEventByIdFromFirebase,
   getPublicEventBySlugFromFirebase,
 } from "@/lib/repositories/firebase-event-repository";
+import { runNotificationBestEffort } from "@/lib/services/notification-delivery";
 import {
   sendOrganizerRegistrationNotification,
   sendRegistrantRegistrationConfirmation,
@@ -342,8 +346,7 @@ export async function getRegistrantManagementContext(accessToken: string) {
   if (!event || !configuration || !formVersion) {
     return null;
   }
-  await markRegistrationAccessTokenUsed(tokenHash);
-  return { ...access, event, configuration, formVersion };
+  return { ...access, tokenHash, event, configuration, formVersion };
 }
 
 export async function updateRegistrationWithAccessToken(input: {
@@ -354,8 +357,15 @@ export async function updateRegistrationWithAccessToken(input: {
   if (!context || !context.configuration.allowRegistrantEditing) {
     throw new Error("This registration cannot be edited.");
   }
-  if (context.registration.status === "cancelled") {
-    throw new Error("A cancelled registration cannot be edited.");
+
+  const permissions = getRegistrantSelfServicePermissions({
+    event: context.event,
+    configuration: context.configuration,
+    registration: context.registration,
+  });
+
+  if (!permissions.canEdit) {
+    throw new Error(permissions.blockedReason ?? "This registration cannot be edited.");
   }
 
   const validated = validateRegistrationAnswers({
@@ -371,7 +381,11 @@ export async function updateRegistrationWithAccessToken(input: {
     contactEmail: validated.contactEmail,
     contactPhone: validated.contactPhone,
     attendeeCount: validated.attendeeCount,
+    selfServiceGuard: {
+      action: "edit",
+    },
   });
+  await markRegistrationAccessTokenUsed(context.tokenHash);
   await createAuditLogInFirebase({
     entityType: "eventRegistration",
     entityId: registration.id,
@@ -381,11 +395,13 @@ export async function updateRegistrationWithAccessToken(input: {
     after: { attendeeCount: registration.attendeeCount },
     note: "Registrant updated their response using a valid access token. Answer values are omitted.",
   });
-  await sendRegistrationUpdatedNotification({
-    event: context.event,
-    registration,
-    accessToken: input.accessToken,
-  });
+  await runNotificationBestEffort(() =>
+    sendRegistrationUpdatedNotification({
+      event: context.event,
+      registration,
+      accessToken: input.accessToken,
+    }),
+  );
   return registration;
 }
 
@@ -398,13 +414,29 @@ export async function cancelRegistrationWithAccessToken(accessToken: string) {
     return context.registration;
   }
 
+  const permissions = getRegistrantSelfServicePermissions({
+    event: context.event,
+    configuration: context.configuration,
+    registration: context.registration,
+  });
+
+  if (!permissions.canCancel) {
+    throw new Error(
+      permissions.blockedReason ?? "This registration cannot be cancelled online.",
+    );
+  }
+
   const cancelledRegistration = await updateRegistrationStatusAtomically({
     registrationId: context.registration.id,
     churchId: context.registration.churchId,
     eventId: context.registration.eventId,
     nextStatus: "cancelled",
     actorUserId: "public-token",
+    selfServiceGuard: {
+      action: "cancel",
+    },
   });
+  await markRegistrationAccessTokenUsed(context.tokenHash);
   await createAuditLogInFirebase({
     entityType: "eventRegistration",
     entityId: cancelledRegistration.id,
@@ -413,10 +445,6 @@ export async function cancelRegistrationWithAccessToken(accessToken: string) {
     before: { status: context.registration.status },
     after: { status: "cancelled" },
     note: "Registrant cancelled using a valid access token.",
-  });
-  await sendRegistrationCancellationNotification({
-    event: context.event,
-    registration: cancelledRegistration,
   });
 
   if (context.configuration.automaticWaitlistPromotion) {
@@ -438,12 +466,24 @@ export async function cancelRegistrationWithAccessToken(accessToken: string) {
           after: { status: "confirmed" },
           note: "Automatically promoted after a registrant cancellation released capacity.",
         });
-        await sendWaitlistPromotionNotification({ event: context.event, registration: promoted });
+        await runNotificationBestEffort(() =>
+          sendWaitlistPromotionNotification({
+            event: context.event,
+            registration: promoted,
+          }),
+        );
       } catch (error) {
         console.warn("Automatic waitlist promotion was not completed", error);
       }
     }
   }
+
+  await runNotificationBestEffort(() =>
+    sendRegistrationCancellationNotification({
+      event: context.event,
+      registration: cancelledRegistration,
+    }),
+  );
 
   return cancelledRegistration;
 }

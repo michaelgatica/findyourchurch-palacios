@@ -1,5 +1,6 @@
 "use client";
 
+import "leaflet/dist/leaflet.css";
 import Link from "next/link";
 import { useEffect } from "react";
 import {
@@ -17,10 +18,10 @@ import {
   type GeoPoint,
 } from "@/lib/church-utils";
 import { buildChurchProfilePath } from "@/lib/config/site";
-import type { ChurchRecord } from "@/lib/types/directory";
+import type { PublicChurchRecord } from "@/lib/types/directory";
 
 interface DirectoryMapProps {
-  churches: ChurchRecord[];
+  churches: PublicChurchRecord[];
   referencePoint: GeoPoint | null;
   selectedChurchId: string | null;
   onSelectChurch: (churchId: string | null) => void;

@@ -4,12 +4,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
-import {
-  firebaseSessionChangedEvent,
-  signOutApplicationSession,
-} from "@/lib/firebase/session-client";
+import { firebaseSessionChangedEvent } from "@/lib/firebase/session-events";
 import { siteConfig } from "@/lib/config/site";
 
 const navigationItems = [
@@ -79,6 +76,7 @@ function HeaderUserMenu({
   className?: string;
   pathname: string;
 }) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -128,8 +126,12 @@ function HeaderUserMenu({
     setIsPending(true);
 
     try {
+      const { signOutApplicationSession } = await import(
+        "@/lib/firebase/session-client"
+      );
       await signOutApplicationSession();
-      window.location.assign("/");
+      router.push("/");
+      router.refresh();
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -343,7 +345,7 @@ export function SiteHeader() {
     return () => {
       isMounted = false;
     };
-  }, [loadSessionUser, pathname]);
+  }, [loadSessionUser]);
 
   useEffect(() => {
     function handleSessionChanged() {

@@ -1,4 +1,5 @@
 import { readFileSync } from "fs";
+import assert from "node:assert/strict";
 
 import {
   assertFails,
@@ -15,6 +16,12 @@ import {
   setDoc,
   where,
 } from "firebase/firestore";
+
+import {
+  publicChurchInternalFieldNames,
+  toPublicChurchRecord,
+} from "../src/lib/public-church-record";
+import type { ChurchRecord } from "../src/lib/types/directory";
 
 const projectId = process.env.GCLOUD_PROJECT ?? "demo-find-your-church";
 
@@ -39,6 +46,75 @@ export async function runFirestoreRuleTests() {
     const admin = testEnvironment
       .authenticatedContext("platform-admin", { email: "admin@example.test" })
       .firestore();
+
+    await assertFails(getDoc(doc(anonymous, "churches/published-church")));
+    await assertFails(getDocs(collection(anonymous, "churches")));
+    await assertFails(getDoc(doc(representativeA, "churches/published-church")));
+    await assertFails(getDocs(collection(representativeA, "churches")));
+    await assertSucceeds(getDoc(doc(admin, "churches/published-church")));
+
+    // DTO canary: ensure public projection drops all internal fields while preserving public fields.
+    const canaryChurch: ChurchRecord = {
+      id: "canary-church",
+      slug: "canary-church",
+      name: "Canary Church",
+      customShareSlug: null,
+      status: "published",
+      cityId: "tx-palacios",
+      countyId: "tx-matagorda",
+      stateId: "tx",
+      logoSrc: null,
+      photos: [],
+      denomination: "Non-denominational",
+      additionalLeaders: [],
+      description: "Public description.",
+      serviceTimes: [],
+      address: {
+        line1: "100 Main St",
+        city: "Palacios",
+        stateCode: "TX",
+        postalCode: "77465",
+        countryCode: "US",
+        latitude: 28.7047,
+        longitude: -96.2175,
+      },
+      mailingAddress: null,
+      phone: "361-555-0100",
+      email: "public@example.test",
+      website: "https://example.test",
+      socialLinks: {},
+      languages: ["English"],
+      features: {
+        childrenMinistry: false,
+        youthMinistry: false,
+        nurseryCare: false,
+        spanishService: false,
+        livestream: false,
+        wheelchairAccessible: false,
+      },
+      ministryTags: [],
+      lastVerifiedAt: "2026-08-01T00:00:00.000Z",
+      listingVerificationStatus: "acknowledgement_due",
+      lastListingAcknowledgedAt: "2025-08-01T00:00:00.000Z",
+      lastRepresentativeActivityAt: "2026-07-01T00:00:00.000Z",
+      listingVerificationRequestedAt: "2026-08-02T00:00:00.000Z",
+      listingVerificationGraceEndsAt: "2026-08-16T00:00:00.000Z",
+      listingVerificationReminder7SentAt: "2026-08-09T00:00:00.000Z",
+      listingVerificationReminder3SentAt: "2026-08-13T00:00:00.000Z",
+      listingVerificationToken: "secret-verification-token",
+      archivedAt: null,
+      archivedReason: null,
+      primaryRepresentativeId: "rep-internal-id",
+      autoPublishUpdates: true,
+      submittedAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+    };
+    const publicDto = toPublicChurchRecord(canaryChurch);
+    for (const internalField of publicChurchInternalFieldNames) {
+      assert.equal(internalField in publicDto, false, `Internal field ${internalField} leaked in public DTO`);
+    }
+    assert.equal(publicDto.name, "Canary Church");
+    assert.equal(publicDto.lastVerifiedAt, "2026-08-01T00:00:00.000Z");
 
     await assertSucceeds(getDoc(doc(anonymous, "publicEvents/published-event")));
     await assertFails(getDoc(doc(anonymous, "publicEvents/draft-event")));
@@ -149,6 +225,8 @@ export async function runFirestoreRuleTests() {
           ok: true,
           suite: "firestore-rules",
           checks: [
+            "raw churches documents cannot be read by anonymous users or representatives",
+            "admin can read raw churches documents and public DTO omits internal fields",
             "published public event can be read",
             "draft public projection is denied",
             "unlisted direct read works but enumeration is denied",
@@ -185,6 +263,14 @@ async function seedFirestore(testEnvironment: RulesTestEnvironment) {
     };
 
     await Promise.all([
+      setDoc(doc(firestore, "churches/published-church"), {
+        name: "Published Church",
+        slug: "published-church",
+        status: "published",
+        listingVerificationToken: "secret-token",
+        primaryRepresentativeId: "rep-a",
+        autoPublishUpdates: false,
+      }),
       setDoc(doc(firestore, "users/platform-admin"), { role: "admin" }),
       setDoc(doc(firestore, "users/representative-a"), { role: "church_primary" }),
       setDoc(doc(firestore, "users/representative-b"), { role: "church_primary" }),

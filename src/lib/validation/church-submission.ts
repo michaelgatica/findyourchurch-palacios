@@ -1,3 +1,4 @@
+import { optionalHttpUrlSchema } from "@/lib/validation/http-url";
 import { readSupportedImageDimensions } from "@/lib/validation/image-dimensions";
 
 import { getChurchLogoDimensionError } from "@/lib/validation/church-logo";
@@ -83,17 +84,7 @@ const optionalTrimmedText = z.preprocess(
   z.string().optional(),
 );
 
-const optionalUrl = z.preprocess(
-  (value) => {
-    if (typeof value !== "string") {
-      return undefined;
-    }
-
-    const trimmedValue = value.trim();
-    return trimmedValue.length > 0 ? trimmedValue : undefined;
-  },
-  z.string().url("Enter a valid URL.").optional(),
-);
+const optionalUrl = optionalHttpUrlSchema;
 
 const optionalPhone = z.preprocess(
   (value) => {

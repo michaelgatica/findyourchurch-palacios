@@ -449,8 +449,32 @@ async function run() {
     phone: "(361) 555-0298",
     role: "pending_user",
   });
+  const unverifiedEditorAttempt = await activateMatchingRepresentativeInvites({
+    profile: invitedEditorUser,
+    trustedEmail: editorInvite.email,
+    emailVerified: false,
+  });
+
+  if (unverifiedEditorAttempt.length > 0) {
+    throw new Error("Unverified user should not activate an invited representative record.");
+  }
+
+  const mismatchedTrustedEmailAttempt = await activateMatchingRepresentativeInvites({
+    profile: invitedEditorUser,
+    trustedEmail: "different-verified-user@example.org",
+    emailVerified: true,
+  });
+
+  if (mismatchedTrustedEmailAttempt.length > 0) {
+    throw new Error(
+      "Stale or mismatched profile email should not activate an invited representative record.",
+    );
+  }
+
   await activateMatchingRepresentativeInvites({
     profile: invitedEditorUser,
+    trustedEmail: invitedEditorUser.email,
+    emailVerified: true,
   });
 
   const activeEditor = await getActiveEditorForChurch(church.id);
@@ -468,8 +492,18 @@ async function run() {
     newOwnerRoleTitle: "Executive Pastor",
     reasonMessage: "Leadership handoff verification for Phase 4 workflow coverage.",
   });
+  const newOwnerUid = `phase4-new-owner-${randomUUID()}`;
+  const adminAuth = getFirebaseAdminAuth();
+  if (adminAuth) {
+    await adminAuth.createUser({
+      uid: newOwnerUid,
+      email: ownershipTransferRequest.newOwnerEmail,
+      displayName: "Phase 4 New Owner",
+      emailVerified: true,
+    });
+  }
   const newOwnerUser = await upsertUserProfile({
-    firebaseUid: `phase4-new-owner-${randomUUID()}`,
+    firebaseUid: newOwnerUid,
     name: "Phase 4 New Owner",
     email: ownershipTransferRequest.newOwnerEmail,
     phone: ownershipTransferRequest.newOwnerPhone,

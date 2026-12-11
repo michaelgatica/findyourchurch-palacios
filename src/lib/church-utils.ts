@@ -1,7 +1,7 @@
 import type {
-  ChurchRecord,
   DirectoryFilterOptions,
   DirectoryFilters,
+  PublicChurchRecord,
   StructuredAddress,
 } from "@/lib/types/directory";
 
@@ -20,11 +20,13 @@ export function formatAddress(address: StructuredAddress) {
     .join(", ");
 }
 
-export function getPrimaryServiceTime(church: ChurchRecord) {
+export function getPrimaryServiceTime(church: PublicChurchRecord) {
   return church.serviceTimes.find((serviceTime) => serviceTime.isPrimary) ?? church.serviceTimes[0];
 }
 
-export function getServiceTimeLabel(serviceTime: ChurchRecord["serviceTimes"][number] | string | null | undefined) {
+export function getServiceTimeLabel(
+  serviceTime: PublicChurchRecord["serviceTimes"][number] | string | null | undefined,
+) {
   if (!serviceTime) {
     return "";
   }
@@ -36,7 +38,7 @@ export function getServiceTimeLabel(serviceTime: ChurchRecord["serviceTimes"][nu
   return serviceTime.label;
 }
 
-export function getPrimaryServiceTimeLabel(church: ChurchRecord) {
+export function getPrimaryServiceTimeLabel(church: PublicChurchRecord) {
   return getServiceTimeLabel(getPrimaryServiceTime(church));
 }
 
@@ -44,7 +46,7 @@ export function buildDirectionsUrl(address: StructuredAddress) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(formatAddress(address))}`;
 }
 
-export function getChurchCoordinates(church: ChurchRecord): GeoPoint | null {
+export function getChurchCoordinates(church: PublicChurchRecord): GeoPoint | null {
   const { latitude, longitude } = church.address;
 
   if (typeof latitude !== "number" || typeof longitude !== "number") {
@@ -80,7 +82,7 @@ export function getChurchInitials(churchName: string) {
     .join("");
 }
 
-export function getChurchCardTags(church: ChurchRecord) {
+export function getChurchCardTags(church: PublicChurchRecord) {
   const tags = [...church.ministryTags.map((tag) => tag.label)];
 
   if (church.features.childrenMinistry) {
@@ -107,7 +109,7 @@ export function getChurchCardTags(church: ChurchRecord) {
 }
 
 export function buildDirectoryFilterOptions(
-  churches: ChurchRecord[],
+  churches: PublicChurchRecord[],
 ): DirectoryFilterOptions {
   return {
     denominations: Array.from(new Set(churches.map((church) => church.denomination))).sort(
@@ -123,7 +125,7 @@ export function buildDirectoryFilterOptions(
   };
 }
 
-function createSearchableText(church: ChurchRecord) {
+function createSearchableText(church: PublicChurchRecord) {
   return [
     church.name,
     church.description,
@@ -143,7 +145,7 @@ function createSearchableText(church: ChurchRecord) {
     .toLowerCase();
 }
 
-export function filterChurches(churches: ChurchRecord[], filters: DirectoryFilters) {
+export function filterChurches(churches: PublicChurchRecord[], filters: DirectoryFilters) {
   const keyword = filters.keyword.trim().toLowerCase();
 
   return churches.filter((church) => {

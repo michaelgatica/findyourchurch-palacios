@@ -69,6 +69,7 @@ export async function upsertUserProfile(input: {
   email: string;
   phone?: string;
   role?: AppUserRole;
+  preserveAdminRole?: boolean;
 }) {
   const firestore = getFirebaseAdminFirestore();
 
@@ -90,7 +91,10 @@ export async function upsertUserProfile(input: {
     name: input.name || existingData?.name || "Find Your Church User",
     email: input.email || existingData?.email || "",
     phone: input.phone ?? existingData?.phone,
-    role: input.role ?? existingData?.role ?? "pending_user",
+    role:
+      existingData?.role === "admin" && input.preserveAdminRole
+        ? "admin"
+        : input.role ?? existingData?.role ?? "pending_user",
     createdAt:
       existingData?.createdAt
         ? toIsoString(existingData.createdAt) ?? timestamp

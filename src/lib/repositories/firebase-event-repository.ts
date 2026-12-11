@@ -16,14 +16,14 @@ function clampPublicQueryLimit(limit: number) {
   return Math.min(Math.max(Math.trunc(limit), 1), communityHubLimits.sitemapEvents);
 }
 
-function mapEventDocumentToEventRecord(eventDocument: EventDocument): EventRecord {
+export function mapEventDocumentToEventRecord(eventDocument: EventDocument): EventRecord {
   return {
     ...eventDocument,
     wasPublished: eventDocument.wasPublished ?? Boolean(eventDocument.publishedAt),
   };
 }
 
-function mapPublicEventDocumentToEventRecord(eventDocument: PublicEventRecord): EventRecord {
+export function mapPublicEventDocumentToEventRecord(eventDocument: PublicEventRecord): EventRecord {
   return {
     ...eventDocument,
     createdByUserId: null,
@@ -156,7 +156,7 @@ export async function getUpcomingPublishedEventsFromFirebase(limit = 12) {
     .get();
 
   return snapshot.docs.map((documentSnapshot) =>
-    mapPublicEventDocumentToEventRecord(documentSnapshot.data() as PublicEventRecord),
+    mapEventDocumentToEventRecord(documentSnapshot.data() as EventDocument),
   );
 }
 
@@ -185,7 +185,7 @@ export async function listEventsForChurchFromFirebase(input: {
     .get();
 
   return snapshot.docs.map((documentSnapshot) =>
-    mapPublicEventDocumentToEventRecord(documentSnapshot.data() as PublicEventRecord),
+    mapEventDocumentToEventRecord(documentSnapshot.data() as EventDocument),
   );
 }
 
@@ -212,7 +212,7 @@ export async function getUpcomingPublishedEventsForChurchFromFirebase(
     .get();
 
   return snapshot.docs.map((documentSnapshot) =>
-    mapEventDocumentToEventRecord(documentSnapshot.data() as EventDocument),
+    mapPublicEventDocumentToEventRecord(documentSnapshot.data() as PublicEventRecord),
   );
 }
 

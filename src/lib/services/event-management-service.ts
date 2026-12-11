@@ -521,6 +521,13 @@ export async function duplicateManagedEvent(input: {
   const duplicateSlug = await createUniqueEventSlugFromFirebase({
     title: duplicateTitle,
   });
+  const duplicateRegistrationMode = access.event.registration.mode;
+  const duplicateSetupEnabled =
+    duplicateRegistrationMode === "none" ||
+    ((duplicateRegistrationMode === "google_forms" ||
+      duplicateRegistrationMode === "external") &&
+      Boolean(access.event.registration.externalRegistrationUrl));
+
   const duplicateEvent: EventRecord = {
     ...access.event,
     id: duplicateId,
@@ -529,6 +536,10 @@ export async function duplicateManagedEvent(input: {
     status: "draft",
     visibility: "public",
     flyerImage: null,
+    registration: {
+      ...access.event.registration,
+      setupEnabled: duplicateSetupEnabled,
+    },
     createdByUserId: input.actorUserId,
     createdByName: access.profile.name,
     lastEditedByUserId: input.actorUserId,

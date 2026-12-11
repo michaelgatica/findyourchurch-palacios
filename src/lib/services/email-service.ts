@@ -397,6 +397,13 @@ async function sendConsoleEmail(input: {
   });
 }
 
+export const emailDeliveryTimeouts = {
+  smtpConnectionTimeoutMs: 10_000,
+  smtpGreetingTimeoutMs: 10_000,
+  smtpSocketTimeoutMs: 15_000,
+  resendTimeoutMs: 15_000,
+} as const;
+
 async function sendResendEmail(input: {
   to: string;
   from: string;
@@ -417,6 +424,7 @@ async function sendResendEmail(input: {
 
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
+    signal: AbortSignal.timeout(emailDeliveryTimeouts.resendTimeoutMs),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
@@ -471,6 +479,9 @@ async function sendSmtpEmail(input: {
     host: smtpHost,
     port: Number(smtpPort),
     secure: Number(smtpPort) === 465,
+    connectionTimeout: emailDeliveryTimeouts.smtpConnectionTimeoutMs,
+    greetingTimeout: emailDeliveryTimeouts.smtpGreetingTimeoutMs,
+    socketTimeout: emailDeliveryTimeouts.smtpSocketTimeoutMs,
     auth: {
       user: smtpUser,
       pass: smtpPassword,

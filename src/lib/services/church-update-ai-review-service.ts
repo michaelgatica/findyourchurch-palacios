@@ -10,7 +10,10 @@ import {
 import { getChurchUpdateRequestById } from "@/lib/repositories/firebase-update-request-repository";
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
 import { sendAiListingReviewNeedsHumanNotification } from "@/lib/services/notification-service";
-import { approvePendingChurchUpdate } from "@/lib/services/church-update-approval-service";
+import {
+  approvePendingChurchUpdateWithOutcome,
+} from "@/lib/services/church-update-approval-service";
+import { ChurchReviewConflictError } from "@/lib/services/review-errors";
 import type {
   ChurchListingDraft,
   ChurchRecord,
@@ -611,12 +614,15 @@ export async function processQueuedChurchUpdateAiReview(
         });
 
         try {
-          await approvePendingChurchUpdate({
+          const approvalOutcome = await approvePendingChurchUpdateWithOutcome({
             updateRequestId,
             reviewerId: "ai-listing-review",
             reviewerType: "system",
             automated: true,
           });
+          if (approvalOutcome.alreadyApproved) {
+            return aiReview;
+          }
           const autoApprovedReview: ChurchUpdateAiReview = {
             ...aiReview,
             autoApprovedAt: new Date().toISOString(),
@@ -628,7 +634,10 @@ export async function processQueuedChurchUpdateAiReview(
             note: "The trusted server workflow auto-approved the eligible clear update.",
           });
           return autoApprovedReview;
-        } catch {
+        } catch (error) {
+          if (error instanceof ChurchReviewConflictError) {
+            return aiReview;
+          }
           const failedAutoApproval: ChurchUpdateAiReview = {
             ...aiReview,
             status: "needs_human",
@@ -699,9 +708,10 @@ export async function processQueuedChurchUpdateAiReview(
 }
 
 /**
- * Schedules a best-effort recommendation after the human review record exists.
- * It never changes the listing's pending_review status and a failed AI review
- * cannot prevent the existing manual review workflow from continuing.
+ * Schedules a best-effort AI review after the pending human review record exists.
+ * In advisory_only modes it never changes the request's pending_review status; in
+ * auto_clear mode eligible low-risk updates may be auto-approved after a clear
+ * review, while failures fall back safely to the manual review workflow.
  */
 export async function scheduleChurchUpdateAiReview(
   updateRequest: Pick<ChurchUpdateRequestRecord, "id" | "churchId">,

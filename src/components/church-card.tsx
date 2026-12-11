@@ -9,19 +9,21 @@ import {
   getChurchInitials,
   getPrimaryServiceTimeLabel,
 } from "@/lib/church-utils";
-import type { ChurchRecord } from "@/lib/types/directory";
+import { normalizeSafeExternalHttpUrl } from "@/lib/validation/http-url";
+import type { PublicChurchRecord } from "@/lib/types/directory";
 
 export function ChurchCard({
   church,
   distanceMiles,
   isHighlighted = false,
 }: {
-  church: ChurchRecord;
+  church: PublicChurchRecord;
   distanceMiles?: number | null;
   isHighlighted?: boolean;
 }) {
   const primaryServiceTimeLabel = getPrimaryServiceTimeLabel(church);
   const keyTags = getChurchCardTags(church);
+  const safeWebsiteUrl = normalizeSafeExternalHttpUrl(church.website);
 
   return (
     <article className={`church-card${isHighlighted ? " church-card--highlighted" : ""}`}>
@@ -32,8 +34,8 @@ export function ChurchCard({
             alt={`${church.name} logo`}
             width={72}
             height={72}
+            sizes="72px"
             className="church-card__logo-image"
-            unoptimized
           />
         ) : (
           <div className="church-card__logo-fallback" aria-hidden="true">
@@ -91,9 +93,9 @@ export function ChurchCard({
         >
           Directions
         </Link>
-        {church.website ? (
+        {safeWebsiteUrl ? (
           <Link
-            href={church.website}
+            href={safeWebsiteUrl}
             className="button button--ghost"
             target="_blank"
             rel="noreferrer"

@@ -41,6 +41,7 @@ export function EventCard({ event, compact = false }: { event: EventRecord; comp
             alt={event.flyerImage.alt}
             width={720}
             height={480}
+            sizes="(max-width: 767px) 100vw, 320px"
             className="event-card__image"
           />
         ) : (

@@ -2,6 +2,7 @@ import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-
 import { getChurchByIdFromFirebase } from "@/lib/repositories/firebase-church-repository";
 import { createChurchClaimRequestInFirebase } from "@/lib/repositories/firebase-claim-request-repository";
 import { upsertUserProfile } from "@/lib/repositories/firebase-user-repository";
+import { runNotificationBestEffort } from "@/lib/services/notification-delivery";
 import { sendClaimReceivedNotification } from "@/lib/services/notification-service";
 import { validateChurchClaimRequestInput } from "@/lib/validation/church-claim-request";
 
@@ -45,10 +46,12 @@ export async function createPendingChurchClaimRequest(input: {
     note: "Pending church ownership claim request created.",
     after: claimRequest,
   });
-  await sendClaimReceivedNotification({
-    claimRequest,
-    church,
-  });
+  await runNotificationBestEffort(() =>
+    sendClaimReceivedNotification({
+      claimRequest,
+      church,
+    }),
+  );
 
   return claimRequest;
 }

@@ -4,6 +4,7 @@ import {
   publicChurchDataCacheTag,
   publicChurchDataRevalidateSeconds,
 } from "@/lib/public-cache";
+import { toPublicChurchRecord } from "@/lib/public-church-record";
 import {
   getChurchByCustomShareSlugFromFirebase,
   getChurchByRouteFromFirebase,
@@ -26,8 +27,8 @@ function canUseLocalSeedFallback() {
 }
 
 const getCachedPublishedChurchesFromFirebase = unstable_cache(
-  async () => getPublishedChurchesFromFirebase(),
-  ["public-published-churches-v1"],
+  async () => (await getPublishedChurchesFromFirebase()).map(toPublicChurchRecord),
+  ["public-published-churches-v2"],
   {
     revalidate: publicChurchDataRevalidateSeconds,
     tags: [publicChurchDataCacheTag],
@@ -35,8 +36,11 @@ const getCachedPublishedChurchesFromFirebase = unstable_cache(
 );
 
 const getCachedChurchBySlugFromFirebase = unstable_cache(
-  async (churchSlug: string) => getChurchBySlugFromFirebase(churchSlug),
-  ["public-church-by-slug-v1"],
+  async (churchSlug: string) => {
+    const church = await getChurchBySlugFromFirebase(churchSlug);
+    return church ? toPublicChurchRecord(church) : null;
+  },
+  ["public-church-by-slug-v2"],
   {
     revalidate: publicChurchDataRevalidateSeconds,
     tags: [publicChurchDataCacheTag],
@@ -44,9 +48,11 @@ const getCachedChurchBySlugFromFirebase = unstable_cache(
 );
 
 const getCachedChurchByCustomShareSlugFromFirebase = unstable_cache(
-  async (customShareSlug: string) =>
-    getChurchByCustomShareSlugFromFirebase(customShareSlug),
-  ["public-church-by-custom-share-slug-v1"],
+  async (customShareSlug: string) => {
+    const church = await getChurchByCustomShareSlugFromFirebase(customShareSlug);
+    return church ? toPublicChurchRecord(church) : null;
+  },
+  ["public-church-by-custom-share-slug-v2"],
   {
     revalidate: publicChurchDataRevalidateSeconds,
     tags: [publicChurchDataCacheTag],
@@ -54,9 +60,11 @@ const getCachedChurchByCustomShareSlugFromFirebase = unstable_cache(
 );
 
 const getCachedChurchByRouteFromFirebase = unstable_cache(
-  async (stateCode: string, citySlug: string, churchSlug: string) =>
-    getChurchByRouteFromFirebase({ stateCode, citySlug, churchSlug }),
-  ["public-church-by-route-v1"],
+  async (stateCode: string, citySlug: string, churchSlug: string) => {
+    const church = await getChurchByRouteFromFirebase({ stateCode, citySlug, churchSlug });
+    return church ? toPublicChurchRecord(church) : null;
+  },
+  ["public-church-by-route-v2"],
   {
     revalidate: publicChurchDataRevalidateSeconds,
     tags: [publicChurchDataCacheTag],
@@ -77,7 +85,7 @@ export async function getPublishedChurches() {
     const churches = await getCachedPublishedChurchesFromFirebase();
 
     if (churches.length > 0 || !canUseLocalSeedFallback()) {
-      return churches;
+      return churches.map(toPublicChurchRecord);
     }
   }
 
@@ -85,7 +93,7 @@ export async function getPublishedChurches() {
     return [];
   }
 
-  return getPublishedChurchesLocally();
+  return (await getPublishedChurchesLocally()).map(toPublicChurchRecord);
 }
 
 export async function getChurchBySlug(churchSlug: string) {
@@ -93,7 +101,7 @@ export async function getChurchBySlug(churchSlug: string) {
     const church = await getCachedChurchBySlugFromFirebase(churchSlug);
 
     if (church || !canUseLocalSeedFallback()) {
-      return church;
+      return church ? toPublicChurchRecord(church) : null;
     }
   }
 
@@ -101,7 +109,8 @@ export async function getChurchBySlug(churchSlug: string) {
     return null;
   }
 
-  return getChurchBySlugLocally(churchSlug);
+  const church = await getChurchBySlugLocally(churchSlug);
+  return church ? toPublicChurchRecord(church) : null;
 }
 
 export async function getChurchByCustomShareSlug(customShareSlug: string) {
@@ -109,7 +118,7 @@ export async function getChurchByCustomShareSlug(customShareSlug: string) {
     const church = await getCachedChurchByCustomShareSlugFromFirebase(customShareSlug);
 
     if (church || !canUseLocalSeedFallback()) {
-      return church;
+      return church ? toPublicChurchRecord(church) : null;
     }
   }
 
@@ -117,7 +126,8 @@ export async function getChurchByCustomShareSlug(customShareSlug: string) {
     return null;
   }
 
-  return getChurchByCustomShareSlugLocally(customShareSlug);
+  const church = await getChurchByCustomShareSlugLocally(customShareSlug);
+  return church ? toPublicChurchRecord(church) : null;
 }
 
 export async function getChurchByRoute(input: {
@@ -133,7 +143,7 @@ export async function getChurchByRoute(input: {
     );
 
     if (church || !canUseLocalSeedFallback()) {
-      return church;
+      return church ? toPublicChurchRecord(church) : null;
     }
   }
 
@@ -141,7 +151,8 @@ export async function getChurchByRoute(input: {
     return null;
   }
 
-  return getChurchByRouteLocally(input);
+  const church = await getChurchByRouteLocally(input);
+  return church ? toPublicChurchRecord(church) : null;
 }
 
 export async function getDirectoryFilterOptions() {

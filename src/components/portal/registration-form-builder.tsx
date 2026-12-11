@@ -5,6 +5,10 @@ import { useState } from "react";
 import { RegistrationFieldsEditor } from "@/components/registration/registration-fields-editor";
 import { saveRegistrationSetupAction } from "@/lib/actions/registrations";
 import {
+  defaultEventTimeZone,
+  formatZonedDateTimeInputValue,
+} from "@/lib/date-time";
+import {
   getDefaultRegistrationPresetId,
   getRegistrationPreset,
   registrationPresets,
@@ -25,11 +29,11 @@ const participantFieldTypes = registrationFieldTypes.filter(
     type !== "repeating_child_group",
 );
 
-function localDateTimeValue(value?: string | null) {
-  if (!value) return "";
-  const date = new Date(value);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60 * 1000).toISOString().slice(0, 16);
+function zonedInputValue(value?: string | null, timeZone?: string | null) {
+  return formatZonedDateTimeInputValue(
+    value,
+    timeZone || defaultEventTimeZone,
+  );
 }
 
 function createField(type: RegistrationFieldSchema["type"] = "short_text"): RegistrationFieldSchema {
@@ -101,6 +105,7 @@ export function RegistrationFormBuilder(props: {
   eventId: string;
   churchId: string;
   eventTitle: string;
+  eventTimeZone: string;
   configuration: EventRegistrationConfigurationRecord;
   initialSections?: RegistrationFormSection[] | null;
   initialFormTitle?: string | null;
@@ -239,8 +244,8 @@ export function RegistrationFormBuilder(props: {
       <section className="panel event-editor-section">
         <p className="eyebrow">Registration window and capacity</p>
         <div className="form-grid">
-          <label className="field"><span className="field__label">Opens</span><input name="opensAt" type="datetime-local" defaultValue={localDateTimeValue(props.configuration.opensAt)} /></label>
-          <label className="field"><span className="field__label">Closes</span><input name="closesAt" type="datetime-local" defaultValue={localDateTimeValue(props.configuration.closesAt)} /></label>
+          <label className="field"><span className="field__label">Opens ({props.eventTimeZone || defaultEventTimeZone})</span><input name="opensAt" type="datetime-local" defaultValue={zonedInputValue(props.configuration.opensAt, props.eventTimeZone)} /></label>
+          <label className="field"><span className="field__label">Closes ({props.eventTimeZone || defaultEventTimeZone})</span><input name="closesAt" type="datetime-local" defaultValue={zonedInputValue(props.configuration.closesAt, props.eventTimeZone)} /></label>
           <label className="field"><span className="field__label">Capacity</span><input name="capacity" type="number" min={1} max={100000} defaultValue={props.configuration.capacity ?? ""} /></label>
           <label className="field"><span className="field__label">Capacity counts</span><select name="capacityUnit" defaultValue={props.configuration.capacityUnit}><option value="attendees">People attending</option><option value="registrations">Registration submissions</option></select></label>
           <label className="field"><span className="field__label">Maximum attendees per registration</span><input name="maximumAttendeesPerRegistration" type="number" min={1} max={100} defaultValue={props.configuration.maximumAttendeesPerRegistration} required /></label>

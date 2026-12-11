@@ -28,6 +28,7 @@ import {
   updateRegistrationStatusAtomically,
 } from "@/lib/repositories/firebase-registration-repository";
 import { getEventByIdFromFirebase } from "@/lib/repositories/firebase-event-repository";
+import { runNotificationBestEffort } from "@/lib/services/notification-delivery";
 import { requireChurchEventManagementAccess } from "@/lib/services/representative-access-service";
 import {
   sendRegistrantRegistrationConfirmation,
@@ -174,10 +175,11 @@ export async function changeManagedRegistrationStatus(input: {
   });
 
   if (input.nextStatus === "confirmed" && access.registration.status === "waitlisted") {
-    await sendWaitlistPromotionNotification({ event: access.event, registration });
+    await runNotificationBestEffort(() =>
+      sendWaitlistPromotionNotification({ event: access.event, registration }),
+    );
   }
   if (input.nextStatus === "cancelled") {
-    await sendRegistrationCancellationNotification({ event: access.event, registration });
     if (configuration?.automaticWaitlistPromotion) {
       const nextWaitlisted = await getFirstWaitlistedRegistration(input.eventId);
       if (nextWaitlisted) {
@@ -188,7 +190,6 @@ export async function changeManagedRegistrationStatus(input: {
             churchId: input.churchId,
             actorUserId: input.actorUserId,
           });
-          await sendWaitlistPromotionNotification({ event: access.event, registration: promoted });
           await createAuditLogInFirebase({
             entityType: "eventRegistration",
             entityId: promoted.id,
@@ -200,11 +201,23 @@ export async function changeManagedRegistrationStatus(input: {
             after: { status: "confirmed" },
             note: "Automatically promoted after a cancellation released capacity.",
           });
+          await runNotificationBestEffort(() =>
+            sendWaitlistPromotionNotification({
+              event: access.event,
+              registration: promoted,
+            }),
+          );
         } catch (error) {
           console.warn("Automatic waitlist promotion was not completed", error);
         }
       }
     }
+    await runNotificationBestEffort(() =>
+      sendRegistrationCancellationNotification({
+        event: access.event,
+        registration,
+      }),
+    );
   }
 
   return registration;
@@ -336,12 +349,16 @@ export async function createManualRegistration(input: {
     auditId: randomUUID(),
   });
   if (configuration.confirmationEmailEnabled) {
-    await sendRegistrantRegistrationConfirmation({
-      event: access.event,
-      registration: result.registration,
-      accessToken,
-      managementEnabled: configuration.allowRegistrantEditing || configuration.allowRegistrantCancellation,
-    });
+    await runNotificationBestEffort(() =>
+      sendRegistrantRegistrationConfirmation({
+        event: access.event,
+        registration: result.registration,
+        accessToken,
+        managementEnabled:
+          configuration.allowRegistrantEditing ||
+          configuration.allowRegistrantCancellation,
+      }),
+    );
   }
   return result.registration;
 }

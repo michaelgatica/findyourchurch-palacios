@@ -18,12 +18,18 @@ function canUseLocalEventFallback() {
   return process.env.NODE_ENV !== "production";
 }
 
-function sortUpcomingEvents(events: EventRecord[]) {
-  const now = new Date().toISOString();
-
-  return events
+export function filterUpcomingPublishedEvents(
+  events: EventRecord[],
+  limit?: number,
+  now = new Date().toISOString(),
+) {
+  const upcoming = events
     .filter((event) => event.status === "published" && event.startsAt >= now)
-    .sort((leftEvent, rightEvent) => leftEvent.startsAt.localeCompare(rightEvent.startsAt));
+    .sort((leftEvent, rightEvent) =>
+      leftEvent.startsAt.localeCompare(rightEvent.startsAt),
+    );
+
+  return typeof limit === "number" ? upcoming.slice(0, limit) : upcoming;
 }
 
 const getCachedUpcomingPublishedEventsFromFirebase = unstable_cache(
@@ -55,26 +61,13 @@ const getCachedPublicEventBySlugFromFirebase = unstable_cache(
 );
 
 export async function getUpcomingPublishedEvents(limit = 12) {
+  const now = new Date().toISOString();
+
   if (getRepositoryMode() === "firebase") {
-    const events = await getCachedUpcomingPublishedEventsFromFirebase(limit);
-
-    if (events.length > 0 || !canUseLocalEventFallback()) {
-      return events;
-    }
-  }
-
-  if (!canUseLocalEventFallback()) {
-    return [];
-  }
-
-  return sortUpcomingEvents(localEvents).slice(0, limit);
-}
-
-export async function getUpcomingPublishedEventsForChurch(churchId: string, limit = 6) {
-  if (getRepositoryMode() === "firebase") {
-    const events = await getCachedUpcomingPublishedEventsForChurchFromFirebase(
-      churchId,
+    const events = filterUpcomingPublishedEvents(
+      await getCachedUpcomingPublishedEventsFromFirebase(limit),
       limit,
+      now,
     );
 
     if (events.length > 0 || !canUseLocalEventFallback()) {
@@ -86,9 +79,36 @@ export async function getUpcomingPublishedEventsForChurch(churchId: string, limi
     return [];
   }
 
-  return sortUpcomingEvents(localEvents)
-    .filter((event) => event.churchId === churchId)
-    .slice(0, limit);
+  return filterUpcomingPublishedEvents(localEvents, limit, now);
+}
+
+export async function getUpcomingPublishedEventsForChurch(churchId: string, limit = 6) {
+  const now = new Date().toISOString();
+
+  if (getRepositoryMode() === "firebase") {
+    const events = filterUpcomingPublishedEvents(
+      await getCachedUpcomingPublishedEventsForChurchFromFirebase(
+        churchId,
+        limit,
+      ),
+      limit,
+      now,
+    );
+
+    if (events.length > 0 || !canUseLocalEventFallback()) {
+      return events;
+    }
+  }
+
+  if (!canUseLocalEventFallback()) {
+    return [];
+  }
+
+  return filterUpcomingPublishedEvents(
+    localEvents.filter((event) => event.churchId === churchId),
+    limit,
+    now,
+  );
 }
 
 export async function getPublicEventBySlug(eventSlug: string) {

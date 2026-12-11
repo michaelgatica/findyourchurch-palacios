@@ -108,15 +108,28 @@ export async function syncRepresentativeUserRole(userId: string) {
 
 export async function activateMatchingRepresentativeInvites(input: {
   profile: AppUserRecord;
+  trustedEmail?: string | null;
+  emailVerified?: boolean;
 }) {
-  if (!input.profile.email) {
+  if (input.emailVerified !== true) {
     return [];
   }
 
-  const invitedRepresentatives = await listInvitedRepresentativesByEmail(input.profile.email);
+  const normalizedTrustedEmail = input.trustedEmail?.trim().toLowerCase();
+  if (!normalizedTrustedEmail) {
+    return [];
+  }
+
+  const invitedRepresentatives = await listInvitedRepresentativesByEmail(
+    normalizedTrustedEmail,
+  );
   const activatedRepresentatives: ChurchRepresentativeRecord[] = [];
 
   for (const invitedRepresentative of invitedRepresentatives) {
+    if (invitedRepresentative.email.trim().toLowerCase() !== normalizedTrustedEmail) {
+      continue;
+    }
+
     if (
       invitedRepresentative.userId &&
       invitedRepresentative.userId !== input.profile.id
@@ -176,6 +189,8 @@ export async function getRepresentativePortalContext(): Promise<RepresentativePo
 
   await activateMatchingRepresentativeInvites({
     profile,
+    trustedEmail: authenticatedUser.email,
+    emailVerified: authenticatedUser.emailVerified,
   });
 
   const allRepresentatives = sortRepresentativesByPriority(

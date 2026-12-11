@@ -13,6 +13,7 @@ import {
 } from "@/lib/config/site";
 import { seedChurches } from "@/lib/data/churches";
 import { getChurchSubmissionByIdFromFirebase } from "@/lib/repositories/firebase-submission-repository";
+import { ChurchReviewConflictError } from "@/lib/services/review-errors";
 import type { ChurchDocument, ChurchRecord, DirectoryFilterOptions } from "@/lib/types/directory";
 import { communityHubLimits } from "@/lib/community-hub-limits";
 
@@ -239,6 +240,34 @@ export async function listChurchesFromFirebase(options?: {
   return churches;
 }
 
+export async function findConflictingChurchForSubmissionSlug(
+  slug: string,
+): Promise<ChurchDocument | null> {
+  const firestore = getFirebaseAdminFirestore();
+
+  if (!firestore) {
+    return null;
+  }
+
+  const directDocument = await firestore
+    .collection(firestoreCollectionNames.churches)
+    .doc(slug)
+    .get();
+
+  if (directDocument.exists) {
+    return directDocument.data() as ChurchDocument;
+  }
+
+  const matchingSlugSnapshot = await firestore
+    .collection(firestoreCollectionNames.churches)
+    .where("slug", "==", slug)
+    .limit(1)
+    .get();
+
+  const matchingDocument = matchingSlugSnapshot.docs[0]?.data() as ChurchDocument | undefined;
+  return matchingDocument ?? null;
+}
+
 export async function upsertChurchFromSubmissionApproval(options: {
   submissionId: string;
   lastVerifiedAt?: string | null;
@@ -255,20 +284,26 @@ export async function upsertChurchFromSubmissionApproval(options: {
     throw new Error("The church submission could not be found.");
   }
 
-  const existingChurch = await getChurchBySlugFromFirebase(submission.slug);
+  const existingChurchDocument = await findConflictingChurchForSubmissionSlug(submission.slug);
+  if (existingChurchDocument) {
+    throw new ChurchReviewConflictError(
+      `A church listing with slug "${submission.slug}" already exists (${existingChurchDocument.id}). Review or update the existing listing instead of overwriting it.`,
+    );
+  }
+
   const now = new Date().toISOString();
-  const churchId = existingChurch?.id ?? submission.slug;
+  const churchId = submission.slug;
   const churchDocument = mapDraftToChurchDocument(
     churchId,
     submission.slug,
     submission.churchDraft,
     "published",
-    existingChurch?.createdAt ?? now,
+    now,
     now,
   );
 
-  churchDocument.primaryRepresentativeId = existingChurch?.primaryRepresentativeId ?? null;
-  churchDocument.autoPublishUpdates = existingChurch?.autoPublishUpdates ?? false;
+  churchDocument.primaryRepresentativeId = null;
+  churchDocument.autoPublishUpdates = false;
   churchDocument.lastVerifiedAt = options.lastVerifiedAt ?? now;
   churchDocument.listingVerificationStatus = "current";
   churchDocument.listingVerificationRequestedAt = null;

@@ -52,10 +52,36 @@ function createUploadedPhotoRecords(
     }));
 }
 
-function buildChurchDraftFromUpdateInput(input: {
+function normalizeAddressPart(value: string | null | undefined) {
+  return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function hasPhysicalAddressChanged(
+  previousAddress: ChurchRecord["address"],
+  nextInput: Pick<
+    ValidatedChurchListingUpdateInput,
+    "addressLine1" | "addressLine2" | "city" | "stateCode" | "postalCode"
+  >,
+) {
+  return (
+    normalizeAddressPart(previousAddress.line1) !==
+      normalizeAddressPart(nextInput.addressLine1) ||
+    normalizeAddressPart(previousAddress.line2) !==
+      normalizeAddressPart(nextInput.addressLine2) ||
+    normalizeAddressPart(previousAddress.city) !==
+      normalizeAddressPart(nextInput.city) ||
+    normalizeAddressPart(previousAddress.stateCode) !==
+      normalizeAddressPart(nextInput.stateCode) ||
+    normalizeAddressPart(previousAddress.postalCode) !==
+      normalizeAddressPart(nextInput.postalCode)
+  );
+}
+
+export function buildChurchDraftFromUpdateInput(input: {
   currentChurch: ChurchRecord;
   validatedInput: ValidatedChurchListingUpdateInput;
   uploads: Awaited<ReturnType<typeof uploadChurchAssetsToFirebaseStorage>>;
+  existingLogoSrc?: string | null;
 }): ChurchListingDraft {
   const logoUpload = input.uploads.find((uploadRecord) => uploadRecord.kind === "logo");
   const existingPhotos = input.validatedInput.selectedExistingPhotos.map((photo, index) => ({
@@ -67,6 +93,10 @@ function buildChurchDraftFromUpdateInput(input: {
     input.uploads,
     existingPhotos.length,
   );
+  const addressChanged = hasPhysicalAddressChanged(
+    input.currentChurch.address,
+    input.validatedInput,
+  );
 
   return {
     cityId: input.validatedInput.cityId,
@@ -77,7 +107,11 @@ function buildChurchDraftFromUpdateInput(input: {
     logoSrc:
       logoUpload?.downloadUrl ??
       logoUpload?.relativePath ??
-      (input.validatedInput.removeLogo ? null : input.currentChurch.logoSrc ?? null),
+      (input.validatedInput.removeLogo
+        ? null
+        : input.existingLogoSrc !== undefined
+          ? input.existingLogoSrc
+          : input.currentChurch.logoSrc ?? null),
     photos: [...existingPhotos, ...uploadedPhotos],
     denomination: input.validatedInput.denomination,
     specificAffiliation: input.validatedInput.specificAffiliation,
@@ -97,8 +131,8 @@ function buildChurchDraftFromUpdateInput(input: {
       postalCode: input.validatedInput.postalCode,
       countyId: input.validatedInput.countyId,
       countryCode: "US",
-      latitude: input.currentChurch.address.latitude,
-      longitude: input.currentChurch.address.longitude,
+      latitude: addressChanged ? null : input.currentChurch.address.latitude ?? null,
+      longitude: addressChanged ? null : input.currentChurch.address.longitude ?? null,
     },
     mailingAddress: input.validatedInput.mailingAddressLine1
       ? {
@@ -154,11 +188,38 @@ export async function submitRepresentativeChurchUpdate(input: {
 }) {
   const currentChurch =
     (await getChurchByIdFromFirebase(input.currentChurch.id)) ?? input.currentChurch;
-  const uploadedAssets = await uploadChurchAssetsToFirebaseStorage(input.currentChurch.id, input.uploads);
+  const resubmittedUpdateRequest = input.resubmissionUpdateRequestId
+    ? await getChurchUpdateRequestById(input.resubmissionUpdateRequestId)
+    : null;
+
+  if (input.resubmissionUpdateRequestId) {
+    if (!resubmittedUpdateRequest) {
+      throw new Error("The requested update draft could not be found.");
+    }
+
+    if (
+      resubmittedUpdateRequest.churchId !== currentChurch.id ||
+      resubmittedUpdateRequest.submittedByUserId !== input.submittedByUserId ||
+      resubmittedUpdateRequest.submittedByRepresentativeId !==
+        input.submittedByRepresentativeId
+    ) {
+      throw new Error("You can only resubmit your own church update requests.");
+    }
+
+    if (resubmittedUpdateRequest.status !== "changes_requested") {
+      throw new Error("This update request is not waiting on requested changes.");
+    }
+  }
+
+  const uploadedAssets = await uploadChurchAssetsToFirebaseStorage(
+    input.currentChurch.id,
+    input.uploads,
+  );
   const proposedChanges = buildChurchDraftFromUpdateInput({
     currentChurch,
     validatedInput: input.validatedInput,
     uploads: uploadedAssets,
+    existingLogoSrc: resubmittedUpdateRequest?.proposedChanges.logoSrc,
   });
   const now = new Date().toISOString();
 
@@ -208,6 +269,13 @@ export async function submitRepresentativeChurchUpdate(input: {
       approvedAt: now,
     });
 
+    safeRevalidatePath("/portal");
+    safeRevalidatePath("/portal/church");
+    safeRevalidatePath("/portal/updates");
+    safeRevalidatePath("/admin");
+    safeRevalidatePath("/admin/updates");
+    safeRevalidatePublicChurchContent([buildChurchProfilePath(updatedChurch)]);
+
     await createAuditLogInFirebase({
       entityType: "churchUpdateRequest",
       entityId: updateRequest.id,
@@ -225,13 +293,6 @@ export async function submitRepresentativeChurchUpdate(input: {
       }),
     );
 
-    safeRevalidatePath("/portal");
-    safeRevalidatePath("/portal/church");
-    safeRevalidatePath("/portal/updates");
-    safeRevalidatePath("/admin");
-    safeRevalidatePath("/admin/updates");
-    safeRevalidatePublicChurchContent([buildChurchProfilePath(updatedChurch)]);
-
     return {
       mode: "auto_published" as const,
       church: updatedChurch,
@@ -239,27 +300,7 @@ export async function submitRepresentativeChurchUpdate(input: {
     };
   }
 
-  const resubmittedUpdateRequest = input.resubmissionUpdateRequestId
-    ? await getChurchUpdateRequestById(input.resubmissionUpdateRequestId)
-    : null;
-
-  if (input.resubmissionUpdateRequestId) {
-    if (!resubmittedUpdateRequest) {
-      throw new Error("The requested update draft could not be found.");
-    }
-
-    if (
-      resubmittedUpdateRequest.churchId !== currentChurch.id ||
-      resubmittedUpdateRequest.submittedByUserId !== input.submittedByUserId ||
-      resubmittedUpdateRequest.submittedByRepresentativeId !== input.submittedByRepresentativeId
-    ) {
-      throw new Error("You can only resubmit your own church update requests.");
-    }
-
-    if (resubmittedUpdateRequest.status !== "changes_requested") {
-      throw new Error("This update request is not waiting on requested changes.");
-    }
-
+  if (resubmittedUpdateRequest) {
     await updateChurchUpdateRequestInFirebase(resubmittedUpdateRequest.id, {
       proposedChanges,
       status: "pending_review",

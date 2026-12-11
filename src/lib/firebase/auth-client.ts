@@ -6,6 +6,7 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
+  sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
   signOut,
@@ -111,4 +112,29 @@ export async function getCurrentFirebaseUser() {
       resolve(user);
     });
   });
+}
+
+export async function sendFirebaseEmailVerification(user: User) {
+  await sendEmailVerification(user);
+}
+
+export async function sendCurrentUserEmailVerification() {
+  const user = await getCurrentFirebaseUser();
+
+  if (!user) {
+    throw new Error("Sign in again before requesting a verification email.");
+  }
+
+  await sendEmailVerification(user);
+}
+
+export async function reloadAndRefreshCurrentUserIdToken() {
+  const user = await getCurrentFirebaseUser();
+
+  if (!user) {
+    throw new Error("Your Firebase browser session expired. Sign in again to continue.");
+  }
+
+  await user.reload();
+  return user.getIdToken(true);
 }

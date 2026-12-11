@@ -51,9 +51,9 @@ function nullableNumber(formData: FormData, fieldName: string) {
   return value ? Number(value) : null;
 }
 
-function nullableDateTime(formData: FormData, fieldName: string) {
+function nullableDateTimeInput(formData: FormData, fieldName: string) {
   const value = stringValue(formData, fieldName);
-  return value ? new Date(value).toISOString() : null;
+  return value ? value : null;
 }
 
 function safePortalRedirect(formData: FormData, fallback: string) {
@@ -87,8 +87,8 @@ export async function saveRegistrationSetupAction(formData: FormData) {
       actorUserId: actor.id,
       configurationInput: {
         mode,
-        opensAt: nullableDateTime(formData, "opensAt"),
-        closesAt: nullableDateTime(formData, "closesAt"),
+        opensAt: nullableDateTimeInput(formData, "opensAt"),
+        closesAt: nullableDateTimeInput(formData, "closesAt"),
         capacity: nullableNumber(formData, "capacity"),
         capacityUnit: stringValue(formData, "capacityUnit") || "attendees",
         maximumAttendeesPerRegistration: Number(stringValue(formData, "maximumAttendeesPerRegistration") || "10"),

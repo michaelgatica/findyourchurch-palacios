@@ -288,8 +288,62 @@ export async function touchChurchListingRepresentativeActivity(input: {
   };
 }
 
+import { toPublicChurchRecord } from "@/lib/public-church-record";
+
+export async function previewChurchListingAcknowledgementByToken(
+  listingVerificationToken: string,
+) {
+  const normalizedToken = listingVerificationToken.trim();
+
+  if (!normalizedToken) {
+    return {
+      status: "invalid" as const,
+      church: null,
+    };
+  }
+
+  const church = await getChurchByVerificationTokenFromFirebase(normalizedToken);
+
+  if (!church) {
+    return {
+      status: "invalid" as const,
+      church: null,
+    };
+  }
+
+  const publicChurch = toPublicChurchRecord(church);
+
+  if (church.status === "archived") {
+    return {
+      status: "archived" as const,
+      church: publicChurch,
+    };
+  }
+
+  if (church.status !== "published") {
+    return {
+      status: "invalid" as const,
+      church: null,
+    };
+  }
+
+  return {
+    status: "ready" as const,
+    church: publicChurch,
+  };
+}
+
 export async function acknowledgeChurchListingByToken(listingVerificationToken: string) {
-  const church = await getChurchByVerificationTokenFromFirebase(listingVerificationToken);
+  const normalizedToken = listingVerificationToken.trim();
+
+  if (!normalizedToken) {
+    return {
+      status: "invalid" as const,
+      church: null,
+    };
+  }
+
+  const church = await getChurchByVerificationTokenFromFirebase(normalizedToken);
 
   if (!church) {
     return {
@@ -301,7 +355,7 @@ export async function acknowledgeChurchListingByToken(listingVerificationToken: 
   if (church.status !== "published") {
     return {
       status: church.status === "archived" ? ("archived" as const) : ("invalid" as const),
-      church,
+      church: church.status === "archived" ? toPublicChurchRecord(church) : null,
     };
   }
 
@@ -321,6 +375,8 @@ export async function acknowledgeChurchListingByToken(listingVerificationToken: 
   });
 
   await saveChurchDocumentToFirebase(updatedChurchDocument);
+  safeRevalidatePublicChurchContent([buildChurchProfilePath(church)]);
+
   await createAuditLogInFirebase({
     entityType: "church",
     entityId: church.id,
@@ -339,11 +395,11 @@ export async function acknowledgeChurchListingByToken(listingVerificationToken: 
     note: "The church listing was confirmed as active from an email acknowledgement link.",
   });
 
-  safeRevalidatePublicChurchContent([buildChurchProfilePath(church)]);
+  const updatedChurch = await getChurchByIdFromFirebase(church.id);
 
   return {
     status: "acknowledged" as const,
-    church: await getChurchByIdFromFirebase(church.id),
+    church: updatedChurch ? toPublicChurchRecord(updatedChurch) : null,
   };
 }
 

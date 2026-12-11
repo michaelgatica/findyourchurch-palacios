@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { PasswordInput } from "@/components/password-input";
 import {
   createFirebaseUserAccount,
+  sendFirebaseEmailVerification,
   signInWithFirebaseEmail,
 } from "@/lib/firebase/auth-client";
 import { establishFirebaseServerSession } from "@/lib/firebase/session-client";
@@ -45,6 +46,15 @@ export function PortalLoginForm({ redirectPath }: PortalLoginFormProps) {
           mode === "create"
             ? await createFirebaseUserAccount(email, password)
             : await signInWithFirebaseEmail(email, password);
+
+        if (mode === "create") {
+          try {
+            await sendFirebaseEmailVerification(userCredential.user);
+          } catch {
+            // Keep sign-in non-blocking; the portal also exposes resend verification actions.
+          }
+        }
+
         const idToken = await userCredential.user.getIdToken(true);
 
         await establishFirebaseServerSession({

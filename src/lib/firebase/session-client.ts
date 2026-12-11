@@ -1,8 +1,9 @@
 "use client";
 
 import { signOutFirebaseUser } from "@/lib/firebase/auth-client";
+import { firebaseSessionChangedEvent } from "@/lib/firebase/session-events";
 
-export const firebaseSessionChangedEvent = "fyc:auth-changed";
+export { firebaseSessionChangedEvent };
 
 function notifyFirebaseSessionChanged() {
   if (typeof window !== "undefined") {

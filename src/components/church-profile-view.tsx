@@ -16,8 +16,12 @@ import {
   getServiceTimeLabel,
 } from "@/lib/church-utils";
 import { formatDate, formatListValue } from "@/lib/formatting";
+import {
+  normalizeSafeExternalHttpUrl,
+  sanitizeActionHref,
+} from "@/lib/validation/http-url";
 import { getUpcomingPublishedEventsForChurch } from "@/lib/repositories/event-repository";
-import type { ChurchRecord } from "@/lib/types/directory";
+import type { PublicChurchRecord } from "@/lib/types/directory";
 
 function ExternalActionButton({
   href,
@@ -26,7 +30,12 @@ function ExternalActionButton({
   href?: string;
   label: string;
 }) {
-  if (!href) {
+  const safeHref = sanitizeActionHref(href, {
+    allowMailto: true,
+    allowTel: true,
+  });
+
+  if (!safeHref) {
     return (
       <span className="button button--ghost button--disabled" aria-disabled="true">
         {label}
@@ -36,10 +45,10 @@ function ExternalActionButton({
 
   return (
     <Link
-      href={href}
+      href={safeHref}
       className="button button--secondary"
-      target={href.startsWith("http") ? "_blank" : undefined}
-      rel={href.startsWith("http") ? "noreferrer" : undefined}
+      target={safeHref.startsWith("http") ? "_blank" : undefined}
+      rel={safeHref.startsWith("http") ? "noreferrer" : undefined}
     >
       {label}
     </Link>
@@ -74,12 +83,17 @@ function MinistryHighlight({ label }: { label: string }) {
   );
 }
 
-export async function ChurchProfileView({ church }: { church: ChurchRecord }) {
+export async function ChurchProfileView({ church }: { church: PublicChurchRecord }) {
   const upcomingEvents = await getUpcomingPublishedEventsForChurch(church.id, 3);
   const primaryServiceTimeLabel = getPrimaryServiceTimeLabel(church);
   const canonicalPath = buildChurchProfilePath(church);
   const claimPath = buildChurchClaimPath(church);
   const phoneNumber = church.phone.trim();
+  const safeWebsiteUrl = normalizeSafeExternalHttpUrl(church.website);
+  const safeOnlineGivingUrl = normalizeSafeExternalHttpUrl(church.onlineGivingUrl);
+  const safeFacebookUrl = normalizeSafeExternalHttpUrl(church.socialLinks.facebook);
+  const safeInstagramUrl = normalizeSafeExternalHttpUrl(church.socialLinks.instagram);
+  const safeYoutubeUrl = normalizeSafeExternalHttpUrl(church.socialLinks.youtube);
   const ministryHighlights = [
     church.features.childrenMinistry ? "Children's ministry" : null,
     church.features.youthMinistry ? "Youth ministry" : null,
@@ -122,8 +136,8 @@ export async function ChurchProfileView({ church }: { church: ChurchRecord }) {
                 alt={`${church.name} logo`}
                 width={112}
                 height={112}
+                sizes="112px"
                 className="profile-hero__logo-image"
-                unoptimized
               />
             ) : (
               <div className="profile-hero__logo-fallback" aria-hidden="true">
@@ -164,7 +178,7 @@ export async function ChurchProfileView({ church }: { church: ChurchRecord }) {
               href={church.email ? `mailto:${church.email}` : undefined}
               label="Email"
             />
-            <ExternalActionButton href={church.website} label="Visit Website" />
+            <ExternalActionButton href={safeWebsiteUrl} label="Visit Website" />
             <ExternalActionButton href={buildDirectionsUrl(church.address)} label="Get Directions" />
             <Link href={claimPath} className="button button--ghost profile-hero__claim-button">
               Claim This Church
@@ -216,6 +230,7 @@ export async function ChurchProfileView({ church }: { church: ChurchRecord }) {
                     alt={photo.alt}
                     width={720}
                     height={480}
+                    sizes="(max-width: 767px) 100vw, (max-width: 1199px) 50vw, 420px"
                     className="photo-gallery__image"
                   />
                   {photo.caption ? <figcaption>{photo.caption}</figcaption> : null}
@@ -335,7 +350,7 @@ export async function ChurchProfileView({ church }: { church: ChurchRecord }) {
               />
               <DetailRow label="Phone" value={church.phone} />
               <DetailRow label="Email" value={church.email} />
-              <DetailRow label="Website" value={church.website} />
+              <DetailRow label="Website" value={safeWebsiteUrl} />
               <DetailRow label="Languages offered" value={formatListValue(church.languages)} />
               <DetailRow label="Last verified" value={formatDate(church.lastVerifiedAt)} />
             </dl>
@@ -360,7 +375,7 @@ export async function ChurchProfileView({ church }: { church: ChurchRecord }) {
               <DetailRow label="Worship style" value={church.worshipStyle} />
               <DetailRow
                 label="Online giving"
-                value={church.onlineGivingUrl ? "Available through listed website" : "Not listed"}
+                value={safeOnlineGivingUrl ? "Available through listed website" : "Not listed"}
               />
             </dl>
           </div>
@@ -377,22 +392,22 @@ export async function ChurchProfileView({ church }: { church: ChurchRecord }) {
             </Link>
           </div>
 
-          {(church.socialLinks.facebook || church.socialLinks.instagram || church.socialLinks.youtube) && (
+          {(safeFacebookUrl || safeInstagramUrl || safeYoutubeUrl) && (
             <div className="panel">
               <h2>Social links</h2>
               <div className="link-stack">
-                {church.socialLinks.facebook ? (
-                  <Link href={church.socialLinks.facebook} target="_blank" rel="noreferrer">
+                {safeFacebookUrl ? (
+                  <Link href={safeFacebookUrl} target="_blank" rel="noreferrer">
                     Facebook
                   </Link>
                 ) : null}
-                {church.socialLinks.instagram ? (
-                  <Link href={church.socialLinks.instagram} target="_blank" rel="noreferrer">
+                {safeInstagramUrl ? (
+                  <Link href={safeInstagramUrl} target="_blank" rel="noreferrer">
                     Instagram
                   </Link>
                 ) : null}
-                {church.socialLinks.youtube ? (
-                  <Link href={church.socialLinks.youtube} target="_blank" rel="noreferrer">
+                {safeYoutubeUrl ? (
+                  <Link href={safeYoutubeUrl} target="_blank" rel="noreferrer">
                     YouTube
                   </Link>
                 ) : null}

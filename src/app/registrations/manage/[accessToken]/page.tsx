@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { RegistrationFieldsEditor } from "@/components/registration/registration-fields-editor";
 import { createPageMetadata } from "@/lib/config/site";
 import { registrantCancelAction, registrantUpdateAction } from "@/lib/actions/registrations";
-import { getRegistrantManagementContext } from "@/lib/services/public-registration-service";
+import {
+  getRegistrantManagementContext,
+  getRegistrantSelfServicePermissions,
+} from "@/lib/services/public-registration-service";
 
 export const dynamic = "force-dynamic";
 export const metadata = createPageMetadata({
@@ -22,6 +25,12 @@ export default async function RegistrantManagementPage(props: {
   const context = await getRegistrantManagementContext(accessToken);
   if (!context) notFound();
 
+  const permissions = getRegistrantSelfServicePermissions({
+    event: context.event,
+    configuration: context.configuration,
+    registration: context.registration,
+  });
+
   return (
     <div className="shell page-section registration-management-page">
       <div className="panel">
@@ -32,8 +41,13 @@ export default async function RegistrantManagementPage(props: {
       </div>
       {searchParams.success ? <div className="form-alert form-alert--success" role="status">{searchParams.success}</div> : null}
       {searchParams.error ? <div className="form-alert" role="alert">{searchParams.error}</div> : null}
+      {permissions.blockedReason ? (
+        <div className="panel">
+          <p className="supporting-text">{permissions.blockedReason}</p>
+        </div>
+      ) : null}
 
-      {context.configuration.allowRegistrantEditing && context.registration.status !== "cancelled" ? (
+      {permissions.canEdit ? (
         <form action={registrantUpdateAction} className="panel">
           <input type="hidden" name="accessToken" value={accessToken} />
           <RegistrationFieldsEditor sections={context.formVersion.sections} initialAnswers={context.registration.answers} />
@@ -41,7 +55,7 @@ export default async function RegistrantManagementPage(props: {
         </form>
       ) : null}
 
-      {context.configuration.allowRegistrantCancellation && context.registration.status !== "cancelled" ? (
+      {permissions.canCancel ? (
         <form action={registrantCancelAction} className="panel registration-cancel-panel">
           <input type="hidden" name="accessToken" value={accessToken} />
           <h2>Cancel registration</h2>

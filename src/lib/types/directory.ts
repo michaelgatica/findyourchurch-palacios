@@ -286,6 +286,21 @@ export interface ChurchListingDraft {
   lastVerifiedAt?: string | null;
 }
 
+export type PublicChurchInternalFieldName =
+  | "listingVerificationStatus"
+  | "lastListingAcknowledgedAt"
+  | "lastRepresentativeActivityAt"
+  | "listingVerificationRequestedAt"
+  | "listingVerificationGraceEndsAt"
+  | "listingVerificationReminder7SentAt"
+  | "listingVerificationReminder3SentAt"
+  | "listingVerificationToken"
+  | "archivedAt"
+  | "archivedReason"
+  | "primaryRepresentativeId"
+  | "autoPublishUpdates"
+  | "submittedAt";
+
 export interface ChurchRecord extends ChurchListingDraft {
   id: string;
   slug: string;
@@ -308,6 +323,8 @@ export interface ChurchRecord extends ChurchListingDraft {
   submittedAt?: string;
   isSeedContent?: boolean;
 }
+
+export type PublicChurchRecord = Omit<ChurchRecord, PublicChurchInternalFieldName>;
 
 export interface UploadAssetRecord {
   id: string;

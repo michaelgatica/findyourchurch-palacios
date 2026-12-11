@@ -37,6 +37,9 @@ export default async function AdminSubmissionDetailPage({
 
   const { submission, messages, auditLogs, emailLogs } = reviewData;
   const redirectTo = `/admin/submissions/${submission.id}`;
+  const canReviewSubmission =
+    submission.status === "pending_review" ||
+    submission.status === "changes_requested";
 
   return (
     <div className="admin-content">
@@ -65,80 +68,96 @@ export default async function AdminSubmissionDetailPage({
       </div>
 
       <div className="admin-review-grid">
-        <div className="panel">
-          <h2>Approve and publish</h2>
-          <p className="supporting-text">
-            Approving this submission creates or updates the church record in Firestore and makes
-            it visible in the public directory.
-          </p>
-          {submission.requestedManagerAccount ? (
+        {canReviewSubmission ? (
+          <>
+            <div className="panel">
+              <h2>Approve and publish</h2>
+              <p className="supporting-text">
+                Approving this submission creates the church record in Firestore and makes it
+                visible in the public directory.
+              </p>
+              {submission.requestedManagerAccount ? (
+                <p className="supporting-text">
+                  This submission also requested a managing account for{" "}
+                  {submission.requestedManagerAccount.email}. If the church does not already have a
+                  primary representative, approval will connect that account as the primary owner.
+                </p>
+              ) : null}
+              <form action={approveSubmissionAction} className="field-stack">
+                <input type="hidden" name="submissionId" value={submission.id} />
+                <input type="hidden" name="redirectTo" value={redirectTo} />
+                <label className="field">
+                  <span className="field__label">Optional admin note</span>
+                  <textarea
+                    name="adminMessage"
+                    placeholder="Optional note kept with the approval record"
+                  />
+                </label>
+                <button type="submit" className="button button--primary">
+                  Approve and publish
+                </button>
+              </form>
+            </div>
+
+            <div className="panel">
+              <h2>Request changes</h2>
+              <p className="supporting-text">
+                This sends a public message to the submitter and keeps the listing out of the
+                public directory until a new or corrected request is received.
+              </p>
+              <form action={requestSubmissionChangesAction} className="field-stack">
+                <input type="hidden" name="submissionId" value={submission.id} />
+                <input type="hidden" name="redirectTo" value={redirectTo} />
+                <label className="field">
+                  <span className="field__label">Message to submitter</span>
+                  <textarea
+                    name="adminMessage"
+                    placeholder="Please explain what needs to be updated before publication."
+                    required
+                  />
+                </label>
+                <button type="submit" className="button button--secondary">
+                  Request changes
+                </button>
+              </form>
+            </div>
+
+            <div className="panel">
+              <h2>Deny submission</h2>
+              <p className="supporting-text">
+                Denials require a message so the submitter understands why the listing was not
+                published.
+              </p>
+              <form action={denySubmissionAction} className="field-stack">
+                <input type="hidden" name="submissionId" value={submission.id} />
+                <input type="hidden" name="redirectTo" value={redirectTo} />
+                <label className="field">
+                  <span className="field__label">Message to submitter</span>
+                  <textarea
+                    name="adminMessage"
+                    placeholder="Share the reason this submission cannot be published."
+                    required
+                  />
+                </label>
+                <button type="submit" className="button button--ghost">
+                  Deny submission
+                </button>
+              </form>
+            </div>
+          </>
+        ) : (
+          <div className="panel">
+            <h2>Decision recorded</h2>
             <p className="supporting-text">
-              This submission also requested a managing account for{" "}
-              {submission.requestedManagerAccount.email}. If the church does not already have a
-              primary representative, approval will connect that account as the primary owner.
+              This submission is currently marked as{" "}
+              <strong>{submission.status.replace(/_/g, " ")}</strong>. Terminal decisions cannot
+              be overwritten from this panel.
             </p>
-          ) : null}
-          <form action={approveSubmissionAction} className="field-stack">
-            <input type="hidden" name="submissionId" value={submission.id} />
-            <input type="hidden" name="redirectTo" value={redirectTo} />
-            <label className="field">
-              <span className="field__label">Optional admin note</span>
-              <textarea
-                name="adminMessage"
-                placeholder="Optional note kept with the approval record"
-              />
-            </label>
-            <button type="submit" className="button button--primary">
-              Approve and publish
-            </button>
-          </form>
-        </div>
-
-        <div className="panel">
-          <h2>Request changes</h2>
-          <p className="supporting-text">
-            This sends a public message to the submitter and keeps the listing out of the public
-            directory until a new or corrected request is received.
-          </p>
-          <form action={requestSubmissionChangesAction} className="field-stack">
-            <input type="hidden" name="submissionId" value={submission.id} />
-            <input type="hidden" name="redirectTo" value={redirectTo} />
-            <label className="field">
-              <span className="field__label">Message to submitter</span>
-              <textarea
-                name="adminMessage"
-                placeholder="Please explain what needs to be updated before publication."
-                required
-              />
-            </label>
-            <button type="submit" className="button button--secondary">
-              Request changes
-            </button>
-          </form>
-        </div>
-
-        <div className="panel">
-          <h2>Deny submission</h2>
-          <p className="supporting-text">
-            Denials require a message so the submitter understands why the listing was not
-            published.
-          </p>
-          <form action={denySubmissionAction} className="field-stack">
-            <input type="hidden" name="submissionId" value={submission.id} />
-            <input type="hidden" name="redirectTo" value={redirectTo} />
-            <label className="field">
-              <span className="field__label">Message to submitter</span>
-              <textarea
-                name="adminMessage"
-                placeholder="Share the reason this submission cannot be published."
-                required
-              />
-            </label>
-            <button type="submit" className="button button--ghost">
-              Deny submission
-            </button>
-          </form>
-        </div>
+            {submission.adminMessage ? (
+              <p className="supporting-text">Admin message: {submission.adminMessage}</p>
+            ) : null}
+          </div>
+        )}
 
         <div className="panel">
           <h2>Save internal note</h2>

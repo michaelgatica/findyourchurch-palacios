@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { AdminSignOutButton } from "@/components/admin/admin-signout-button";
 import { RepresentativeShell } from "@/components/portal/representative-shell";
+import { PortalVerifyEmailActions } from "@/components/portal/verify-email-actions";
 import { requireRepresentativePortalSession } from "@/lib/services/representative-access-service";
 import { createPageMetadata, siteConfig } from "@/lib/config/site";
 
@@ -21,6 +22,35 @@ export default async function ProtectedPortalLayout({
   const context = await requireRepresentativePortalSession("/portal");
 
   if (!context.representative || !context.church) {
+    if (!context.authenticatedUser.emailVerified) {
+      return (
+        <section className="shell page-section portal-page">
+          <div className="confirmation-card section-stack">
+            <div>
+              <p className="eyebrow eyebrow--gold">Verify Your Email</p>
+              <h1>Verify your email before activating representative access</h1>
+              <p>
+                You are signed in as{" "}
+                {context.authenticatedUser.email ?? context.profile.email}, but this email
+                address has not been verified yet. Verify your email first so any pending church
+                representative invitation for that address can activate automatically.
+              </p>
+            </div>
+            <PortalVerifyEmailActions />
+            <div className="button-row">
+              <Link href="/churches" className="button button--ghost">
+                Browse churches
+              </Link>
+              <AdminSignOutButton
+                className="button button--secondary"
+                redirectTo="/portal/login"
+              />
+            </div>
+          </div>
+        </section>
+      );
+    }
+
     return (
       <section className="shell page-section portal-page">
         <div className="confirmation-card">

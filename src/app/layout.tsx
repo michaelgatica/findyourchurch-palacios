@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Libre_Baskerville, Poppins, Source_Sans_3 } from "next/font/google";
-import Script from "next/script";
-import "leaflet/dist/leaflet.css";
 
 import { OptionalAnalytics } from "@/components/optional-analytics";
 import { SiteFooter } from "@/components/site-footer";
@@ -9,7 +7,6 @@ import { SiteHeader } from "@/components/site-header";
 import {
   buildLaunchHomeTitle,
   buildMetadataImageUrl,
-  areDonationsEnabled,
   getSiteUrl,
   siteConfig,
 } from "@/lib/config/site";
@@ -100,18 +97,9 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const donationsEnabled = areDonationsEnabled();
-
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${displayFont.variable} ${headingFont.variable} ${bodyFont.variable}`}>
-        {donationsEnabled ? (
-          <Script
-            id="zeffy-modal-script"
-            src="https://zeffy-scripts.s3.ca-central-1.amazonaws.com/embed-form-script.min.js"
-            strategy="afterInteractive"
-          />
-        ) : null}
         <a href="#main-content" className="skip-link">
           Skip to main content
         </a>

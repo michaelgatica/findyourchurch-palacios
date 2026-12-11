@@ -68,6 +68,7 @@ export default async function RegistrationFormBuilderPage(props: {
         eventId={eventId}
         churchId={context.church.id}
         eventTitle={data.event.title}
+        eventTimeZone={data.event.timeZone}
         configuration={data.configuration}
         initialSections={editableForm?.sections}
         initialFormTitle={editableForm?.title}

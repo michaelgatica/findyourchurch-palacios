@@ -1,5 +1,9 @@
 import { randomUUID } from "crypto";
 
+import {
+  defaultEventTimeZone,
+  zonedDateTimeLocalToUtcIso,
+} from "@/lib/date-time";
 import { getRegistrationPreset } from "@/lib/data/registration-presets";
 import { createSchemaFingerprint } from "@/lib/registration-utils";
 import { createAuditLogInFirebase } from "@/lib/repositories/firebase-audit-log-repository";
@@ -105,6 +109,30 @@ export async function getEventRegistrationPortalData(input: {
   };
 }
 
+export function normalizeZonedRegistrationDateTimeInput(
+  value: unknown,
+  timeZone = defaultEventTimeZone,
+) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  if (typeof value !== "string") {
+    return value;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(trimmed)) {
+    return zonedDateTimeLocalToUtcIso(trimmed, timeZone);
+  }
+
+  return trimmed;
+}
+
 export async function saveEventRegistrationSetup(input: {
   eventId: string;
   churchId: string;
@@ -126,8 +154,25 @@ export async function saveEventRegistrationSetup(input: {
     closesAt: access.event.registration.closesAt,
     capacity: access.event.registration.capacity,
   });
+  const eventTimeZone = access.event.timeZone || defaultEventTimeZone;
+  const normalizedConfigurationInput =
+    typeof input.configurationInput === "object" &&
+    input.configurationInput !== null &&
+    !Array.isArray(input.configurationInput)
+      ? {
+          ...input.configurationInput,
+          opensAt: normalizeZonedRegistrationDateTimeInput(
+            (input.configurationInput as Record<string, unknown>).opensAt,
+            eventTimeZone,
+          ),
+          closesAt: normalizeZonedRegistrationDateTimeInput(
+            (input.configurationInput as Record<string, unknown>).closesAt,
+            eventTimeZone,
+          ),
+        }
+      : input.configurationInput;
   const configurationValues = validateRegistrationConfiguration(
-    input.configurationInput,
+    normalizedConfigurationInput,
     access.event,
   );
   if (configurationValues.mode === "google_forms" || configurationValues.mode === "external") {

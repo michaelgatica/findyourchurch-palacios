@@ -1,12 +1,14 @@
 import Link from "next/link";
 
+import { ListingAcknowledgeForm } from "@/components/listing-acknowledge-form";
+import { formatAddress } from "@/lib/church-utils";
 import {
   buildChurchProfilePath,
   buildLaunchPageTitle,
   createPageMetadata,
   siteConfig,
 } from "@/lib/config/site";
-import { acknowledgeChurchListingByToken } from "@/lib/services/listing-verification-service";
+import { previewChurchListingAcknowledgementByToken } from "@/lib/services/listing-verification-service";
 
 export const metadata = createPageMetadata({
   title: buildLaunchPageTitle("Listing Confirmation"),
@@ -27,31 +29,18 @@ export default async function ListingAcknowledgePage({
   const resolvedSearchParams = await searchParams;
   const token = resolvedSearchParams.token?.trim() ?? "";
   const result = token
-    ? await acknowledgeChurchListingByToken(token)
+    ? await previewChurchListingAcknowledgementByToken(token)
     : { status: "invalid" as const, church: null };
 
-  if (result.status === "acknowledged" && result.church) {
+  if (result.status === "ready" && result.church) {
     return (
       <section className="shell page-section">
-        <div className="info-card info-card--soft">
-          <p className="eyebrow eyebrow--gold">Listing confirmed</p>
-          <h1>Thank you for confirming {result.church.name}</h1>
-          <p>
-            We marked this church listing as active so it can remain visible in the public
-            directory.
-          </p>
-          <div className="button-row">
-            <Link
-              href={buildChurchProfilePath(result.church)}
-              className="button button--primary"
-            >
-              View church listing
-            </Link>
-            <Link href="/portal/login" className="button button--ghost">
-              Sign in to manage listing
-            </Link>
-          </div>
-        </div>
+        <ListingAcknowledgeForm
+          token={token}
+          churchName={result.church.name}
+          churchPath={buildChurchProfilePath(result.church)}
+          locationLabel={formatAddress(result.church.address)}
+        />
       </section>
     );
   }

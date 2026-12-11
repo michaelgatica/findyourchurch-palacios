@@ -89,10 +89,15 @@ function buildDownloadUrl(storagePath: string): DownloadUrlDetails {
   };
 }
 
-function buildStoredName(uploadFile: ValidatedUploadFile, index: number) {
+function buildStoredName(
+  uploadFile: ValidatedUploadFile,
+  index: number,
+  uniqueToken?: string,
+) {
+  const suffix = uniqueToken ? `-${uniqueToken}` : "";
   return uploadFile.kind === "logo"
-    ? `church-logo${uploadFile.extension}`
-    : `church-photo-${index + 1}${uploadFile.extension}`;
+    ? `church-logo${suffix}${uploadFile.extension}`
+    : `church-photo-${index + 1}${suffix}${uploadFile.extension}`;
 }
 
 export function buildSubmissionStoragePath(
@@ -115,8 +120,11 @@ export function buildChurchStoragePath(
   churchId: string,
   uploadFile: ValidatedUploadFile,
   index: number,
+  options?: {
+    uniqueToken?: string;
+  },
 ) {
-  const storedName = buildStoredName(uploadFile, index);
+  const storedName = buildStoredName(uploadFile, index, options?.uniqueToken);
   const folder = uploadFile.kind === "logo" ? "logo" : "photos";
 
   return {
@@ -205,6 +213,9 @@ async function uploadBufferToFirebaseStorage(
   storedName: string,
   uploadFile: ValidatedUploadFile,
   index: number,
+  options?: {
+    id?: string;
+  },
 ): Promise<UploadAssetRecord> {
   const file = bucket.file(storagePath);
   const publicDownload = buildDownloadUrl(storagePath);
@@ -230,7 +241,7 @@ async function uploadBufferToFirebaseStorage(
   });
 
   return {
-    id: `${uploadFile.kind}-${index + 1}`,
+    id: options?.id ?? `${uploadFile.kind}-${index + 1}`,
     kind: uploadFile.kind,
     originalName: uploadFile.originalName,
     storedName,
@@ -400,10 +411,14 @@ export async function uploadChurchAssetsToFirebaseStorage(
 
   return Promise.all(
     pendingUploads.map((uploadFile, index) => {
+      const uniqueSuffix = randomUUID();
       const { storedName, storagePath } = buildChurchStoragePath(
         churchId,
         uploadFile,
         index,
+        {
+          uniqueToken: `${Date.now()}-${uniqueSuffix}`,
+        },
       );
 
       return uploadBufferToFirebaseStorage(
@@ -412,6 +427,9 @@ export async function uploadChurchAssetsToFirebaseStorage(
         storedName,
         uploadFile,
         index,
+        {
+          id: `${uploadFile.kind}-${uniqueSuffix}`,
+        },
       );
     }),
   );

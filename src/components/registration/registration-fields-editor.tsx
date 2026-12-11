@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { conditionIsMet } from "@/lib/registration-utils";
+import { conditionIsMet } from "@/lib/registration-shared";
 import type {
   RegistrationAnswerValue,
   RegistrationFieldSchema,

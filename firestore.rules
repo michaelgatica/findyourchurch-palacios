@@ -36,10 +36,9 @@ service cloud.firestore {
     }
 
     match /churches/{churchId} {
-      allow read: if resource.data.status == 'published' || isAdmin();
-      allow write: if isAdmin();
-      // Representative listing changes are handled through trusted server actions
-      // and the Firebase Admin SDK in Phase 4, so direct client writes remain disabled.
+      allow read, write: if isAdmin();
+      // Public directory SSR uses trusted Admin SDK public DTO projections, so
+      // raw church documents and internal verification tokens stay admin-only.
     }
 
     match /churchSubmissions/{submissionId} {
