@@ -73,6 +73,8 @@ Phase 7 prepares the project for the real production launch of FindYourChurchPal
 
 ## Stack
 
+Development and deployment require **Node.js 24.15 or newer within Node 24**. The validated version is recorded in `.nvmrc`; GitHub Actions uses the same file. See [dependency maintenance](docs/dependency-maintenance.md) for the tested security compatibility constraints.
+
 - Next.js App Router
 - Firebase Authentication
 - Cloud Firestore

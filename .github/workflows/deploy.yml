@@ -27,11 +27,16 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Check dependency security and CLI compatibility
+        run: |
+          npm audit
+          npm run test:dependencies
 
       - name: Build
         run: npm run build

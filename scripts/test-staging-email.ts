@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import ExcelJS from "exceljs";
+import { readTestWorkbook } from "./lib/xlsx-test-reader";
 import { PDFDocument } from "pdf-lib";
 
 import {
@@ -127,9 +127,8 @@ async function run() {
           assert.equal(pdf.getPageCount() > 0, true);
         }
         if (attachment.contentType.includes("spreadsheetml")) {
-          const workbook = new ExcelJS.Workbook();
-          await workbook.xlsx.load(attachment.content as never);
-          assert.equal(workbook.worksheets.length >= 2, true);
+          const workbook = readTestWorkbook(attachment.content);
+          assert.equal(workbook.sheets.length >= 2, true);
         }
       }
     }

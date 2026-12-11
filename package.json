@@ -39,6 +39,7 @@
     "repair:event-timezones": "tsx scripts/repair-event-timezones.ts",
     "test:registration-validation": "tsx scripts/test-registration-validation.ts",
     "test:registration-reports": "tsx scripts/test-registration-reports-email.ts",
+    "test:dependencies": "tsx scripts/test-dependency-compatibility.ts",
     "test:registration-scheduler": "tsx scripts/test-registration-scheduler.ts",
     "test:registration-scheduler-security": "tsx scripts/test-registration-scheduler-security.ts",
     "test:platform-launch-readiness": "tsx scripts/test-platform-launch-readiness.ts",
@@ -69,10 +70,13 @@
   ],
   "author": "",
   "license": "ISC",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
   "dependencies": {
     "dotenv": "^17.4.2",
-    "exceljs": "^4.4.0",
-    "firebase": "^12.19.0",
+    "fflate": "^0.8.4",
+    "firebase": "^13.5.0",
     "firebase-admin": "^14.6.0",
     "leaflet": "^1.9.4",
     "next": "^16.5.1",
@@ -85,18 +89,33 @@
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
+  "overrides": {
+    "firebase-tools": {
+      "@google-cloud/pubsub": "^6.5.0"
+    },
+    "archiver-utils@5.0.2": {
+      "glob": "^14.0.9"
+    },
+    "exegesis@4.3.0": {
+      "glob": "^14.0.9"
+    },
+    "tar@^7.0.0": "^8.0.2",
+    "uuid@^9.0.0": "^11.1.1",
+    "re2": "^1.27.2"
+  },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
-    "@firebase/rules-unit-testing": "^5.0.0",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.61.1",
     "@types/leaflet": "^1.9.21",
     "@types/node": "^25.6.0",
     "@types/nodemailer": "^8.0.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
-    "eslint": "^9.39.4",
+    "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",
-    "firebase-tools": "^15.16.0",
+    "firebase-tools": "^15.39.0",
+    "fast-xml-parser": "^5.12.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   }

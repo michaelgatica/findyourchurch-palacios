@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import { writeRegistrationWorkbook, type RegistrationWorkbookSheet } from "@/lib/services/registration-workbook-writer";
 import { PDFDocument, StandardFonts, rgb, type RGB } from "pdf-lib";
 
 import { siteConfig } from "@/lib/config/site";
@@ -339,218 +339,95 @@ export async function generateRegistrationPdf(input: ReportInput & {
 
 function safeCellValue(value: unknown) {
   if (value instanceof Date || typeof value === "number" || typeof value === "boolean") return value;
-  return neutralizeSpreadsheetFormula(value === null || value === undefined ? "" : String(value));
-}
-
-const workbookBrand = {
-  darkGreen: "06381C",
-  deepGreen: "0B4A24",
-  gold: "D9A21B",
-  cream: "F7F5EF",
-  sage: "EDF1E9",
-  white: "FFFFFF",
-  border: "D5DDD4",
-};
-
-function styleWorkbookDataSheet(worksheet: ExcelJS.Worksheet) {
-  const headerRow = worksheet.getRow(1);
-  headerRow.height = 30;
-  headerRow.font = { bold: true, color: { argb: workbookBrand.white }, size: 11 };
-  headerRow.alignment = { vertical: "middle", horizontal: "left" };
-  headerRow.fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: workbookBrand.deepGreen },
-  };
-  headerRow.border = { bottom: { style: "medium", color: { argb: workbookBrand.gold } } };
-
-  for (let rowNumber = 2; rowNumber <= worksheet.rowCount; rowNumber += 1) {
-    const row = worksheet.getRow(rowNumber);
-    row.height = 24;
-    row.alignment = { vertical: "middle", wrapText: true };
-    if (rowNumber % 2 === 0) {
-      row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: workbookBrand.sage } };
-    }
-    row.eachCell((cell) => {
-      cell.border = { bottom: { style: "hair", color: { argb: workbookBrand.border } } };
-    });
-  }
-
-  worksheet.properties.defaultRowHeight = 22;
-  worksheet.pageSetup = {
-    orientation: "landscape",
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    margins: { left: 0.25, right: 0.25, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.2 },
-  };
-  worksheet.headerFooter.oddFooter =
-    `&L${siteConfig.launchName} - provided free by ${siteConfig.ministryName}&RPage &P of &N`;
-  worksheet.headerFooter.evenFooter = worksheet.headerFooter.oddFooter;
+  return String(neutralizeSpreadsheetFormula(value === null || value === undefined ? "" : String(value)));
 }
 
 export async function generateRegistrationWorkbook(input: ReportInput) {
   const fields = resolveExportFields(input);
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = `${siteConfig.launchName} / ${siteConfig.ministryName}`;
-  workbook.company = siteConfig.ministryName;
-  workbook.title = `${input.event.title} registration workbook`;
-  workbook.subject = `Registration report for ${input.event.title}`;
-  workbook.description = `${siteConfig.launchName} is provided free of charge by ${siteConfig.ministryName}.`;
-  workbook.created = new Date();
-
-  const summary = workbook.addWorksheet("Event Summary", {
-    views: [{ state: "frozen", ySplit: 1 }],
-    properties: { tabColor: { argb: workbookBrand.gold } },
-  });
-  summary.addRows([
-    ["Event", input.event.title],
-    ["Church", input.event.churchName],
-    ["Date and time", new Date(input.event.startsAt)],
-    ["Registration status", input.event.status],
-    ["Capacity", input.configuration?.capacity ?? "No limit"],
-    ["Capacity counts", input.configuration?.capacityUnit === "registrations" ? "Registration submissions" : "People attending"],
-    ["Confirmed registrations", input.registrations.filter((entry) => !["waitlisted", "cancelled"].includes(entry.status)).length],
-    ["Waitlist total", input.registrations.filter((entry) => entry.status === "waitlisted").length],
-    ["Cancelled total", input.registrations.filter((entry) => entry.status === "cancelled").length],
-    ["Export timestamp", new Date()],
-    ["Provided by", `${siteConfig.launchName} / ${siteConfig.ministryName}`],
-    ["Ministry support", siteConfig.ministryDonationUrl],
-  ]);
-  summary.getColumn(1).width = 28;
-  summary.getColumn(2).width = 52;
-  summary.getColumn(1).font = { bold: true, color: { argb: workbookBrand.deepGreen } };
-  summary.getColumn(2).alignment = { wrapText: true, vertical: "middle" };
-  summary.getRow(1).height = 34;
-  summary.getRow(1).fill = {
-    type: "pattern",
-    pattern: "solid",
-    fgColor: { argb: workbookBrand.darkGreen },
-  };
-  summary.getRow(1).font = { bold: true, color: { argb: workbookBrand.white }, size: 13 };
-  summary.getRow(1).getCell(2).font = { bold: true, color: { argb: workbookBrand.gold }, size: 13 };
-  summary.eachRow((row, rowNumber) => {
-    row.height = rowNumber === 1 ? 34 : 25;
-    row.eachCell((cell) => {
-      cell.border = { bottom: { style: "hair", color: { argb: workbookBrand.border } } };
-      if (rowNumber > 1 && rowNumber % 2 === 0) {
-        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: workbookBrand.cream } };
-      }
-    });
-  });
-  summary.getCell("B12").value = {
-    text: siteConfig.ministryDonationUrl,
-    hyperlink: siteConfig.ministryDonationUrl,
-    tooltip: "Support El Roi Digital Ministries",
-  };
-  summary.getCell("B12").font = { color: { argb: workbookBrand.deepGreen }, underline: true };
-  summary.pageSetup = { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
-  summary.headerFooter.oddFooter =
-    `&LProvided free of charge by ${siteConfig.ministryName}&RPage &P of &N`;
-
-  const registrationsSheet = workbook.addWorksheet("Registrations", {
-    views: [{ state: "frozen", ySplit: 1 }],
-    properties: { tabColor: { argb: workbookBrand.deepGreen } },
-  });
-  registrationsSheet.columns = [
-    { header: "Contact name", key: "contactName", width: 28 },
-    { header: "Status", key: "status", width: 16 },
-    { header: "Confirmation number", key: "confirmation", width: 22 },
-    { header: "Attendee count", key: "attendeeCount", width: 16 },
-    { header: "Submitted", key: "submittedAt", width: 22 },
-    { header: "Checked in", key: "checkedInAt", width: 22 },
-    ...fields
-      .filter((field) => field.type !== "repeating_attendee_group" && field.type !== "repeating_child_group")
-      .map((field) => ({
-        header: field.label,
-        key: field.id,
-        width: Math.min(Math.max(field.label.length + 4, 18), 42),
-      })),
-  ];
-  input.registrations.forEach((registration) => {
-    const row: Record<string, unknown> = {
-      contactName: safeCellValue(registration.contactName),
-      status: registration.status,
-      confirmation: registration.confirmationNumber,
-      attendeeCount: registration.attendeeCount,
-      submittedAt: new Date(registration.submittedAt),
-      checkedInAt: registration.checkedInAt ? new Date(registration.checkedInAt) : "",
-    };
-    fields.forEach((field) => {
-      if (field.type !== "repeating_attendee_group" && field.type !== "repeating_child_group") {
-        row[field.id] = safeCellValue(stringifyAnswer(registration.answers[field.id]));
-      }
-    });
-    registrationsSheet.addRow(row);
-  });
-  registrationsSheet.autoFilter = {
-    from: "A1",
-    to: registrationsSheet.getRow(1).getCell(registrationsSheet.columnCount).address,
-  };
-  styleWorkbookDataSheet(registrationsSheet);
+  const scalarFields = fields.filter(
+    (field) => field.type !== "repeating_attendee_group" && field.type !== "repeating_child_group",
+  );
+  const sheets: RegistrationWorkbookSheet[] = [{
+    name: "Event Summary",
+    summary: true,
+    widths: [28, 52],
+    rows: [
+      ["Event", input.event.title],
+      ["Church", input.event.churchName],
+      ["Date and time", new Date(input.event.startsAt)],
+      ["Registration status", input.event.status],
+      ["Capacity", input.configuration?.capacity ?? "No limit"],
+      ["Capacity counts", input.configuration?.capacityUnit === "registrations" ? "Registration submissions" : "People attending"],
+      ["Confirmed registrations", input.registrations.filter((entry) => !["waitlisted", "cancelled"].includes(entry.status)).length],
+      ["Waitlist total", input.registrations.filter((entry) => entry.status === "waitlisted").length],
+      ["Cancelled total", input.registrations.filter((entry) => entry.status === "cancelled").length],
+      ["Export timestamp", new Date()],
+      ["Provided by", `${siteConfig.launchName} / ${siteConfig.ministryName}`],
+      ["Ministry support", siteConfig.ministryDonationUrl],
+    ],
+  }, {
+    name: "Registrations",
+    widths: [28, 16, 22, 16, 22, 22, ...scalarFields.map((field) => Math.min(Math.max(field.label.length + 4, 18), 42))],
+    rows: [
+      ["Contact name", "Status", "Confirmation number", "Attendee count", "Submitted", "Checked in", ...scalarFields.map((field) => field.label)],
+      ...input.registrations.map((registration) => [
+        safeCellValue(registration.contactName),
+        registration.status,
+        registration.confirmationNumber,
+        registration.attendeeCount,
+        new Date(registration.submittedAt),
+        registration.checkedInAt ? new Date(registration.checkedInAt) : "",
+        ...scalarFields.map((field) => safeCellValue(stringifyAnswer(registration.answers[field.id]))),
+      ]),
+    ],
+  }];
 
   const repeatingFields = fields.filter(
     (field) => field.type === "repeating_attendee_group" || field.type === "repeating_child_group",
   );
   if (repeatingFields.length > 0) {
-    const participants = workbook.addWorksheet("Participants", {
-      views: [{ state: "frozen", ySplit: 1 }],
-      properties: { tabColor: { argb: workbookBrand.deepGreen } },
-    });
     const participantFieldMap = new Map<string, RegistrationFieldSchema>();
     repeatingFields.forEach((field) =>
       field.participantFields?.forEach((participantField) =>
         participantFieldMap.set(participantField.id, participantField),
       ),
     );
-    participants.columns = [
-      { header: "Parent registration", key: "confirmation", width: 22 },
-      { header: "Contact name", key: "contactName", width: 28 },
-      { header: "Group", key: "group", width: 22 },
-      ...[...participantFieldMap.values()].map((field) => ({
-        header: field.label,
-        key: field.id,
-        width: 24,
-      })),
-    ];
+    const participantFields = [...participantFieldMap.values()];
+    const participants: RegistrationWorkbookSheet = {
+      name: "Participants",
+      widths: [22, 28, 22, ...participantFields.map(() => 24)],
+      rows: [["Parent registration", "Contact name", "Group", ...participantFields.map((field) => field.label)]],
+    };
     input.registrations.forEach((registration) =>
       repeatingFields.forEach((groupField) => {
         const records = registration.answers[groupField.id];
         if (!Array.isArray(records)) return;
         records.forEach((record) => {
           if (!record || typeof record !== "object" || Array.isArray(record)) return;
-          const row: Record<string, unknown> = {
-            confirmation: registration.confirmationNumber,
-            contactName: safeCellValue(registration.contactName),
-            group: groupField.label,
-          };
-          Object.entries(record).forEach(([key, value]) => {
-            row[key] = safeCellValue(Array.isArray(value) ? value.join(", ") : value);
-          });
-          participants.addRow(row);
+          participants.rows.push([
+            registration.confirmationNumber,
+            safeCellValue(registration.contactName),
+            groupField.label,
+            ...participantFields.map((field) => {
+              const value = record[field.id];
+              return safeCellValue(Array.isArray(value) ? value.join(", ") : value);
+            }),
+          ]);
         });
       }),
     );
-    participants.autoFilter = {
-      from: "A1",
-      to: participants.getRow(1).getCell(participants.columnCount).address,
-    };
-    styleWorkbookDataSheet(participants);
+    sheets.push(participants);
   }
 
   const summaryFields = fields.filter((field) =>
     ["dropdown", "radio", "multiple_checkboxes", "multi_select", "yes_no"].includes(field.type),
   );
   if (summaryFields.length > 0) {
-    const answerSummary = workbook.addWorksheet("Answer Summary", {
-      views: [{ state: "frozen", ySplit: 1 }],
-      properties: { tabColor: { argb: workbookBrand.deepGreen } },
-    });
-    answerSummary.columns = [
-      { header: "Question", key: "question", width: 38 },
-      { header: "Answer", key: "answer", width: 30 },
-      { header: "Count", key: "count", width: 12 },
-    ];
+    const answerSummary: RegistrationWorkbookSheet = {
+      name: "Answer Summary",
+      widths: [38, 30, 12],
+      rows: [["Question", "Answer", "Count"]],
+    };
     summaryFields.forEach((field) => {
       const counts = new Map<string, number>();
       input.registrations.forEach((registration) => {
@@ -559,16 +436,11 @@ export async function generateRegistrationWorkbook(input: ReportInput) {
         values.forEach((answer) => counts.set(answer, (counts.get(answer) ?? 0) + 1));
       });
       counts.forEach((count, answer) =>
-        answerSummary.addRow({
-          question: safeCellValue(field.label),
-          answer: safeCellValue(answer),
-          count,
-        }),
+        answerSummary.rows.push([safeCellValue(field.label), safeCellValue(answer), count]),
       );
     });
-    answerSummary.autoFilter = { from: "A1", to: "C1" };
-    styleWorkbookDataSheet(answerSummary);
+    sheets.push(answerSummary);
   }
 
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+  return writeRegistrationWorkbook(sheets, input.event.title);
 }

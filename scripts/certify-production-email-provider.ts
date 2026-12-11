@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import ExcelJS from "exceljs";
+import { readTestWorkbook } from "./lib/xlsx-test-reader";
 import nodemailer from "nodemailer";
 import { PDFDocument } from "pdf-lib";
 
@@ -58,9 +58,8 @@ async function validateAttachments(
     }
 
     if (attachment.contentType.includes("spreadsheetml")) {
-      const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(attachment.content as never);
-      assert.ok(workbook.worksheets.length >= 2, `${attachment.filename} lacks report sheets.`);
+      const workbook = readTestWorkbook(attachment.content);
+      assert.ok(workbook.sheets.length >= 2, `${attachment.filename} lacks report sheets.`);
     }
 
     result.push({

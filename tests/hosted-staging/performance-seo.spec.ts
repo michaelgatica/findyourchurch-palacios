@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import ExcelJS from "exceljs";
+import { readTestWorkbook } from "../../scripts/lib/xlsx-test-reader";
 import { PDFDocument } from "pdf-lib";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -261,19 +261,18 @@ test("PDF and XLSX exports handle 500 registrations within supported limits", as
     expect(workbookPath).toBeTruthy();
     const workbookBuffer = await readFile(workbookPath!);
     expect(workbookBuffer.byteLength).toBeLessThanOrEqual(10 * 1024 * 1024);
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.load(workbookBuffer as never);
-    expect(workbook.getWorksheet("Registrations")?.rowCount).toBe(501);
-    expect(workbook.getWorksheet("Participants")?.rowCount).toBe(833);
-    expect(workbook.getWorksheet("Answer Summary")).toBeTruthy();
-    const summary = workbook.getWorksheet("Event Summary")!;
+    const workbook = readTestWorkbook(workbookBuffer);
+    expect(workbook.getSheet("Registrations")?.rowCount).toBe(501);
+    expect(workbook.getSheet("Participants")?.rowCount).toBe(833);
+    expect(workbook.getSheet("Answer Summary")).toBeTruthy();
+    const summary = workbook.getSheet("Event Summary")!;
     const summaryValues = new Map<string, unknown>();
-    summary.eachRow((row) => summaryValues.set(String(row.getCell(1).value), row.getCell(2).value));
+    summary.rows.forEach((row) => summaryValues.set(String(row[0]), row[1]));
     expect(summaryValues.get("Confirmed registrations")).toBe(478);
     expect(summaryValues.get("Waitlist total")).toBe(21);
     expect(summaryValues.get("Cancelled total")).toBe(1);
-    const registrations = workbook.getWorksheet("Registrations")!;
-    const headerValues = registrations.getRow(1).values;
+    const registrations = workbook.getSheet("Registrations")!;
+    const headerValues = registrations.rows[0];
     const formulaColumn = Array.isArray(headerValues)
       ? headerValues.findIndex((value) => String(value) === "Formula injection probe")
       : Object.values(headerValues ?? {}).findIndex(
@@ -281,9 +280,9 @@ test("PDF and XLSX exports handle 500 registrations within supported limits", as
         );
     expect(formulaColumn).toBeGreaterThan(0);
     for (let row = 2; row <= 5; row += 1) {
-      expect(String(registrations.getRow(row).getCell(formulaColumn).value)).toMatch(/^'/);
+      expect(String(registrations.rows[row - 1][formulaColumn])).toMatch(/^'/);
     }
-    results.push({ format: "xlsx", milliseconds: Date.now() - workbookStartedAt, bytes: workbookBuffer.byteLength, rows: registrations.rowCount, participantRows: workbook.getWorksheet("Participants")?.rowCount, sheets: workbook.worksheets.map((sheet) => sheet.name) });
+    results.push({ format: "xlsx", milliseconds: Date.now() - workbookStartedAt, bytes: workbookBuffer.byteLength, rows: registrations.rowCount, participantRows: workbook.getSheet("Participants")?.rowCount, sheets: workbook.sheets.map((sheet) => sheet.name) });
     await workbookDownload.delete();
     console.log(`[exports] ${JSON.stringify(results)}`);
   } finally {
